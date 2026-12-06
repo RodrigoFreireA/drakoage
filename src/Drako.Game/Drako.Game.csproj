@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Regras do jogo usadas igualmente pelo servidor e pelo cliente (predição precisa das mesmas contas). -->
+  <ItemGroup>
+    <ProjectReference Include="..\Drako.Core\Drako.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -46,7 +46,7 @@ public class ProtocolTests
             new(1, 10f, 2.5f, 20f, 0.1f),
             new(2, 512f, 30f, 600.25f, -3f),
         };
-        var original = new SnapshotMessage(Tick: 99, entities);
+        var original = new SnapshotMessage(Tick: 99, LastProcessedInputSequence: 41, entities);
 
         byte[] bytes = MessageSerializer.Serialize(original);
         using BinaryReader reader = MessageSerializer.OpenReader(bytes, out MessageType type);
@@ -54,15 +54,16 @@ public class ProtocolTests
 
         Assert.Equal(MessageType.Snapshot, type);
         Assert.Equal(99u, read.Tick);
+        Assert.Equal(41u, read.LastProcessedInputSequence);
         Assert.Equal(entities, read.Entities);
-        Assert.Equal(1 + 4 + 2 + 2 * EntityState.SizeInBytes, bytes.Length);
+        Assert.Equal(1 + 4 + 4 + 2 + 2 * EntityState.SizeInBytes, bytes.Length);
     }
 
     [Fact]
     public void FullSnapshotFitsInOneUdpPacket()
     {
         var entities = Enumerable.Range(1, SnapshotMessage.MaxEntities).Select(i => new EntityState(i, 0f, 0f, 0f, 0f)).ToList();
-        byte[] bytes = MessageSerializer.Serialize(new SnapshotMessage(1, entities));
+        byte[] bytes = MessageSerializer.Serialize(new SnapshotMessage(1, 0, entities));
         Assert.True(bytes.Length <= 1200, $"Snapshot cheio tem {bytes.Length} bytes");
     }
 

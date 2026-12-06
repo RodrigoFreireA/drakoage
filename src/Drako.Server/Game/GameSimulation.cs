@@ -1,5 +1,6 @@
 using Drako.Core.Ecs;
 using Drako.Core.Math;
+using Drako.Game;
 using Drako.Protocol.Messages;
 using Drako.Server.Game.Components;
 using Drako.Server.Game.Systems;
@@ -29,11 +30,7 @@ public sealed class GameSimulation
     public Terrain Terrain { get; }
     public uint CurrentTick { get; private set; }
 
-    public static GameSimulation CreateDefault()
-    {
-        var terrain = new Terrain(WorldSettings.TerrainSeed, WorldSettings.MapSizeMeters, WorldSettings.MaxTerrainHeightMeters);
-        return new GameSimulation(terrain);
-    }
+    public static GameSimulation CreateDefault() => new GameSimulation(MovementRules.CreateWorldTerrain());
 
     /// <summary>Cria a entidade de um jogador parado no ponto (x, z), já apoiada no terreno.</summary>
     public Entity SpawnPlayer(int peerId, string name, float x, float z)
@@ -41,15 +38,21 @@ public sealed class GameSimulation
         Entity entity = World.CreateEntity();
         World.Set(entity, new Position { Value = new Vector3(x, Terrain.HeightAt(x, z), z), Yaw = 0f });
         World.Set(entity, new Velocity { Value = Vector3.Zero });
-        World.Set(entity, new Player { PeerId = peerId, Name = name, InputDirection = Vector3.Zero, LastInputSequence = 0 });
+        World.Set(entity, new Player
+        {
+            PeerId = peerId,
+            Name = name,
+            PendingInputs = new Queue<QueuedInput>(),
+            CurrentDirection = Vector3.Zero,
+        });
         return entity;
     }
 
     public void RemoveEntity(Entity entity) => World.DestroyEntity(entity);
 
     /// <summary>
-    /// Guarda o input para o próximo tick. Retorna false se ele foi descartado
-    /// (fora de ordem, repetido ou com números inválidos).
+    /// Põe o input na fila do jogador; ele será aplicado num tick futuro, um por tick.
+    /// Retorna false se foi descartado (fora de ordem, repetido ou com números inválidos).
     /// </summary>
     public bool ApplyInput(Entity entity, InputCommandMessage input)
     {
@@ -63,22 +66,18 @@ public sealed class GameSimulation
         }
 
         Player player = World.Get<Player>(entity);
-        if (input.Sequence <= player.LastInputSequence)
+        if (input.Sequence <= player.LastReceivedSequence)
         {
             return false;
         }
 
-        // Só X e Z importam para andar: a altura é decidida pelo terreno.
-        // Direção com comprimento maior que 1 é reduzida para impedir andar mais rápido que o permitido.
-        var direction = new Vector3(input.DirectionX, 0f, input.DirectionZ);
-        if (direction.Length() > 1f)
+        if (player.PendingInputs.Count >= Player.MaxQueuedInputs)
         {
-            direction = direction.Normalized();
+            player.PendingInputs.Dequeue(); // fila cheia: o mais velho sai para não acumular atraso
         }
-
-        player.InputDirection = direction;
-        player.InputYaw = input.Yaw;
-        player.LastInputSequence = input.Sequence;
+        Vector3 direction = MovementRules.SanitizeDirection(input.DirectionX, input.DirectionZ);
+        player.PendingInputs.Enqueue(new QueuedInput(input.Sequence, direction, input.Yaw));
+        player.LastReceivedSequence = input.Sequence;
         World.Set(entity, player);
         return true;
     }
@@ -96,6 +95,7 @@ public sealed class GameSimulation
     public SnapshotMessage BuildSnapshotFor(Entity viewer)
     {
         List<EntityState> visible = InterestArea.CollectVisible(World, viewer, SnapshotMessage.MaxEntities);
-        return new SnapshotMessage(CurrentTick, visible);
+        uint lastProcessedInput = World.Has<Player>(viewer) ? World.Get<Player>(viewer).LastProcessedSequence : 0;
+        return new SnapshotMessage(CurrentTick, lastProcessedInput, visible);
     }
 }

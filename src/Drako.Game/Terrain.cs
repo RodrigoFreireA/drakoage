@@ -1,4 +1,4 @@
-namespace Drako.Server.Game;
+namespace Drako.Game;
 
 /// <summary>
 /// Terreno como mapa de altura: uma grade de alturas a cada <see cref="CellSizeMeters"/> metros,

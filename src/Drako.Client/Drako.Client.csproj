@@ -6,6 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Drako.Core\Drako.Core.csproj" />
     <ProjectReference Include="..\Drako.Protocol\Drako.Protocol.csproj" />
+    <ProjectReference Include="..\Drako.Game\Drako.Game.csproj" />
     <PackageReference Include="LiteNetLib" Version="2.1.5" />
     <PackageReference Include="Raylib-cs" Version="8.1.0" />
   </ItemGroup>

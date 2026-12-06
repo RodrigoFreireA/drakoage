@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using Drako.Client.Network;
-using Drako.Core.Time;
 using Drako.Protocol.Messages;
 
 namespace Drako.Client;
@@ -8,52 +5,47 @@ namespace Drako.Client;
 /// <summary>
 /// Cliente sem janela, para testes automáticos: conecta, anda em círculo e registra o que recebe.
 /// Retorna 0 se recebeu Welcome, snapshots e viu a própria posição mudar; senão 1.
+/// Também mede o erro da predição (deve ficar perto de zero numa rede local).
 /// </summary>
 public static class BotRunner
 {
     public static int Run(double durationSeconds)
     {
-        var client = new GameClient("bot");
-        client.Connect(ClientSettings.ServerHost, ClientSettings.ServerPort);
+        var session = new ClientSession("bot");
+        session.Connect(ClientSettings.ServerHost, ClientSettings.ServerPort);
 
-        var tickLoop = new FixedTickLoop();
-        var clock = Stopwatch.StartNew();
-        double lastTime = 0;
-        EntityState? firstState = null;
-        EntityState? lastState = null;
+        EntityState? firstServerState = null;
+        EntityState? lastServerState = null;
+        double nextLogSeconds = 0.5;
 
-        while (clock.Elapsed.TotalSeconds < durationSeconds)
+        while (session.NowSeconds < durationSeconds)
         {
-            client.PollNetwork();
+            // Direção gira devagar: o bot anda em círculo.
+            float angle = (float)session.NowSeconds * 0.5f;
+            session.Update(MathF.Sin(angle), MathF.Cos(angle));
 
-            double now = clock.Elapsed.TotalSeconds;
-            tickLoop.Advance(now - lastTime, tick =>
+            EntityState? mine = session.Network.FindMyState();
+            if (mine != null)
             {
-                // Direção gira devagar: o bot anda em círculo.
-                float angle = (float)now * 0.5f;
-                client.SendInput(MathF.Sin(angle), MathF.Cos(angle), angle);
-
-                EntityState? mine = client.FindMyState();
-                if (mine != null)
-                {
-                    firstState ??= mine;
-                    lastState = mine;
-                }
-                if (tick % 10 == 0 && mine is EntityState state)
-                {
-                    Console.WriteLine($"[bot] tick {client.LatestSnapshot!.Tick}: pos=({state.X:F2}, {state.Y:F2}, {state.Z:F2}) entidades visíveis={client.LatestSnapshot.Entities.Count}");
-                }
-            });
-            lastTime = now;
+                firstServerState ??= mine;
+                lastServerState = mine;
+            }
+            if (session.NowSeconds >= nextLogSeconds && mine is EntityState state && session.PredictedSelfPosition is { } predicted)
+            {
+                nextLogSeconds += 0.5;
+                Console.WriteLine($"[bot] tick {session.Network.LatestSnapshot!.Tick}: servidor=({state.X:F2}, {state.Z:F2}) " +
+                                  $"previsto=({predicted.X:F2}, {predicted.Z:F2}) erro={session.LastPredictionErrorMeters:F3} m");
+            }
             Thread.Sleep(1);
         }
 
-        bool receivedWelcome = client.MyEntityId != null;
-        client.Disconnect();
+        bool receivedWelcome = session.Network.MyEntityId != null;
+        session.Disconnect();
 
-        bool moved = firstState != null && lastState != null &&
-                     (firstState.Value.X != lastState.Value.X || firstState.Value.Z != lastState.Value.Z);
-        Console.WriteLine($"[bot] resumo: welcome={receivedWelcome}, snapshots={client.SnapshotsReceived}, posição mudou={moved}");
-        return receivedWelcome && client.SnapshotsReceived > 0 && moved ? 0 : 1;
+        bool moved = firstServerState != null && lastServerState != null &&
+                     (firstServerState.Value.X != lastServerState.Value.X || firstServerState.Value.Z != lastServerState.Value.Z);
+        Console.WriteLine($"[bot] resumo: welcome={receivedWelcome}, snapshots={session.Network.SnapshotsReceived}, " +
+                          $"posição mudou={moved}, maior erro de predição={session.MaxPredictionErrorMeters:F3} m");
+        return receivedWelcome && session.Network.SnapshotsReceived > 0 && moved ? 0 : 1;
     }
 }

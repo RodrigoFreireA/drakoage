@@ -1,4 +1,4 @@
-namespace Drako.Server.Game;
+namespace Drako.Game;
 
 /// <summary>Números fixos do mundo. Todas as distâncias em metros, tempos em segundos.</summary>
 public static class WorldSettings

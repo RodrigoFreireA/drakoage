@@ -1,12 +1,12 @@
 using Drako.Core.Ecs;
-using Drako.Core.Math;
+using Drako.Game;
 using Drako.Server.Game.Components;
 
 namespace Drako.Server.Game.Systems;
 
 /// <summary>
-/// Move toda entidade que tem Position e Velocity. Mantém a entidade dentro do mapa
-/// e colada no chão (a altura Y vem sempre do terreno).
+/// Move toda entidade que tem Position e Velocity, usando as mesmas regras que o cliente usa na predição
+/// (<see cref="MovementRules.Move"/>): dentro do mapa e colada no chão.
 /// </summary>
 public sealed class MovementSystem : ISystem
 {
@@ -28,12 +28,7 @@ public sealed class MovementSystem : ISystem
             {
                 continue;
             }
-
-            Vector3 moved = position.Value + velocities.Get(entity).Value * deltaSeconds;
-            float x = Math.Clamp(moved.X, 0f, _terrain.SizeMeters);
-            float z = Math.Clamp(moved.Z, 0f, _terrain.SizeMeters);
-            position.Value = new Vector3(x, _terrain.HeightAt(x, z), z);
-
+            position.Value = MovementRules.Move(position.Value, velocities.Get(entity).Value, deltaSeconds, _terrain);
             positions.Set(entity, position);
         }
     }

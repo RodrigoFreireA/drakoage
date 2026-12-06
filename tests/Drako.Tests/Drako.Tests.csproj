@@ -12,6 +12,8 @@
     <ProjectReference Include="..\..\src\Drako.Core\Drako.Core.csproj" />
     <ProjectReference Include="..\..\src\Drako.Protocol\Drako.Protocol.csproj" />
     <ProjectReference Include="..\..\src\Drako.Server\Drako.Server.csproj" />
+    <ProjectReference Include="..\..\src\Drako.Game\Drako.Game.csproj" />
+    <ProjectReference Include="..\..\src\Drako.Client\Drako.Client.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

@@ -1,4 +1,5 @@
 using Drako.Core.Ecs;
+using Drako.Game;
 using Drako.Protocol.Messages;
 using Drako.Server.Game.Components;
 

@@ -30,7 +30,7 @@ Cliente com janela (WASD para andar, conecta em localhost:7777):
 dotnet run --project src/Drako.Client
 ```
 
-Bot sem janela por 5 segundos (anda em círculo; sai com código 0 se recebeu Welcome e a posição mudou):
+Bot sem janela por 5 segundos (anda em círculo, mostra o erro de predição; sai com código 0 se recebeu Welcome e a posição mudou):
 
 ```powershell
 dotnet run --project src/Drako.Client -- bot 5
@@ -52,9 +52,11 @@ dotnet run --project src/Drako.Client -- print 3 drako-print.png
 - Movimento autoritativo a 5 m/s, preso ao mapa e seguindo a altura do terreno.
 - Cada cliente recebe por tick só as entidades nos 3 x 3 chunks ao redor dele (até 50).
 - Protocolo binário próprio: Hello/Welcome com entrega garantida; InputCommand/Snapshot sem garantia.
+- Predição no cliente: você anda na hora; o servidor aplica um input por tick e informa no Snapshot
+  o último que processou, e o cliente reconcilia (volta à posição do servidor e reaplica o resto).
+- Os outros jogadores são desenhados 100 ms no passado, interpolados entre snapshots.
 
 ## Próximos passos naturais
 
-- Predição no cliente e reconciliação usando o número de sequência do input.
 - Índice de entidades por chunk quando houver milhares de entidades.
 - Chat (entrega garantida), persistência, NPCs.

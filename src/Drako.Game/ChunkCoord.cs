@@ -1,4 +1,4 @@
-namespace Drako.Server.Game;
+namespace Drako.Game;
 
 /// <summary>
 /// Índice de um chunk (quadrado de 32x32 m) no plano XZ.

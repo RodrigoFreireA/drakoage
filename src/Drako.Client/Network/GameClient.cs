@@ -33,6 +33,9 @@ public sealed class GameClient
 
     public int SnapshotsReceived { get; private set; }
 
+    /// <summary>Disparado para cada snapshot mais novo que o anterior, dentro de PollNetwork.</summary>
+    public event Action<SnapshotMessage>? SnapshotReceived;
+
     public bool IsConnected => _serverPeer != null;
 
     public void Connect(string host, int port)
@@ -46,16 +49,20 @@ public sealed class GameClient
     /// <summary>Processa pacotes recebidos. Chame a cada frame.</summary>
     public void PollNetwork() => _netManager.PollEvents();
 
-    /// <summary>Envia a direção desejada (comprimento até 1) e o yaw. Ignorado se ainda não entrou no jogo.</summary>
-    public void SendInput(float directionX, float directionZ, float yaw)
+    /// <summary>
+    /// Envia a direção desejada (comprimento até 1) e o yaw. Retorna o número de sequência usado,
+    /// ou null se ainda não entrou no jogo (nada foi enviado).
+    /// </summary>
+    public uint? SendInput(float directionX, float directionZ, float yaw)
     {
         if (_serverPeer == null || MyEntityId == null)
         {
-            return;
+            return null;
         }
-        var input = new InputCommandMessage(_nextInputSequence, directionX, 0f, directionZ, yaw);
+        uint sequence = _nextInputSequence;
         _nextInputSequence++;
-        Send(input);
+        Send(new InputCommandMessage(sequence, directionX, 0f, directionZ, yaw));
+        return sequence;
     }
 
     /// <summary>Estado da própria entidade no último snapshot, se ela estiver nele.</summary>
@@ -114,11 +121,12 @@ public sealed class GameClient
                     SnapshotMessage snapshot = SnapshotMessage.Read(reader);
                     MessageSerializer.EnsureFullyRead(reader);
                     // Snapshots chegam sem garantia de ordem: descarta os mais velhos que o atual.
+                    SnapshotsReceived++;
                     if (LatestSnapshot == null || snapshot.Tick > LatestSnapshot.Tick)
                     {
                         LatestSnapshot = snapshot;
+                        SnapshotReceived?.Invoke(snapshot);
                     }
-                    SnapshotsReceived++;
                     break;
                 default:
                     Console.WriteLine($"[rede] mensagem inesperada do servidor: {type}");
