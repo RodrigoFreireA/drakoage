@@ -18,10 +18,10 @@ public sealed class GameSimulation
     public GameSimulation(Terrain terrain)
     {
         Terrain = terrain;
-        // A ordem importa: primeiro o input vira velocidade, depois a velocidade move a posição.
+        // Jogadores só se movem ao consumir um frame; MovementSystem fica disponível para entidades não jogador.
         _systems = new List<ISystem>
         {
-            new PlayerInputSystem(),
+            new PlayerInputSystem(terrain),
             new MovementSystem(terrain),
         };
     }
@@ -37,13 +37,11 @@ public sealed class GameSimulation
     {
         Entity entity = World.CreateEntity();
         World.Set(entity, new Position { Value = new Vector3(x, Terrain.HeightAt(x, z), z), Yaw = 0f });
-        World.Set(entity, new Velocity { Value = Vector3.Zero });
         World.Set(entity, new Player
         {
             PeerId = peerId,
             Name = name,
             PendingInputs = new Queue<QueuedInput>(),
-            CurrentDirection = Vector3.Zero,
         });
         return entity;
     }
@@ -51,35 +49,36 @@ public sealed class GameSimulation
     public void RemoveEntity(Entity entity) => World.DestroyEntity(entity);
 
     /// <summary>
-    /// Põe o input na fila do jogador; ele será aplicado num tick futuro, um por tick.
-    /// Retorna false se foi descartado (fora de ordem, repetido ou com números inválidos).
+    /// Enfileira frames novos em ordem. Retorna quantos foram aceitos.
     /// </summary>
-    public bool ApplyInput(Entity entity, InputCommandMessage input)
+    public int ApplyInput(Entity entity, InputCommandMessage input)
     {
         if (!World.Has<Player>(entity))
         {
-            return false;
+            return 0;
         }
-        if (!float.IsFinite(input.DirectionX) || !float.IsFinite(input.DirectionZ) || !float.IsFinite(input.Yaw))
-        {
-            return false;
-        }
-
         Player player = World.Get<Player>(entity);
-        if (input.Sequence <= player.LastReceivedSequence)
+        int accepted = 0;
+        foreach (InputFrame frame in input.Frames)
         {
-            return false;
-        }
+            if (frame.Sequence <= player.LastReceivedSequence ||
+                !float.IsFinite(frame.DirectionX) || !float.IsFinite(frame.DirectionY) ||
+                !float.IsFinite(frame.DirectionZ) || !float.IsFinite(frame.Yaw))
+            {
+                continue;
+            }
 
-        if (player.PendingInputs.Count >= Player.MaxQueuedInputs)
-        {
-            player.PendingInputs.Dequeue(); // fila cheia: o mais velho sai para não acumular atraso
+            if (player.PendingInputs.Count >= Player.MaxQueuedInputs)
+            {
+                player.PendingInputs.Dequeue(); // Fila cheia: remove o frame mais antigo para preservar os recentes.
+            }
+            Vector3 direction = MovementRules.SanitizeDirection(frame.DirectionX, frame.DirectionZ);
+            player.PendingInputs.Enqueue(new QueuedInput(frame.Sequence, direction, frame.Yaw));
+            player.LastReceivedSequence = frame.Sequence;
+            accepted++;
         }
-        Vector3 direction = MovementRules.SanitizeDirection(input.DirectionX, input.DirectionZ);
-        player.PendingInputs.Enqueue(new QueuedInput(input.Sequence, direction, input.Yaw));
-        player.LastReceivedSequence = input.Sequence;
         World.Set(entity, player);
-        return true;
+        return accepted;
     }
 
     /// <summary>Avança a simulação um tick fixo.</summary>

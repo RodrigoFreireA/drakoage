@@ -1,6 +1,7 @@
 using Drako.Protocol;
 using Drako.Protocol.Messages;
 using LiteNetLib;
+using System.Diagnostics;
 
 namespace Drako.Client.Network;
 
@@ -13,12 +14,22 @@ public sealed class GameClient
     private readonly EventBasedNetListener _listener = new();
     private readonly NetManager _netManager;
     private readonly string _playerName;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly NetworkConditionSimulator? _outgoingSimulator;
+    private readonly NetworkConditionSimulator? _incomingSimulator;
     private NetPeer? _serverPeer;
     private uint _nextInputSequence = 1;
+    private readonly Queue<InputFrame> _recentInputs = new();
 
-    public GameClient(string playerName)
+    public GameClient(string playerName, NetworkSimulationSettings? simulationSettings = null)
     {
         _playerName = playerName;
+        NetworkSimulationSettings settings = simulationSettings ?? NetworkSimulationSettings.None;
+        if (settings.IsEnabled)
+        {
+            _outgoingSimulator = new NetworkConditionSimulator(settings, Random.Shared);
+            _incomingSimulator = new NetworkConditionSimulator(settings, Random.Shared);
+        }
         _netManager = new NetManager(_listener);
         _listener.PeerConnectedEvent += OnConnected;
         _listener.PeerDisconnectedEvent += OnDisconnected;
@@ -47,7 +58,25 @@ public sealed class GameClient
     public void Disconnect() => _netManager.Stop();
 
     /// <summary>Processa pacotes recebidos. Chame a cada frame.</summary>
-    public void PollNetwork() => _netManager.PollEvents();
+    public void PollNetwork()
+    {
+        _netManager.PollEvents();
+        double nowSeconds = _clock.Elapsed.TotalSeconds;
+        if (_incomingSimulator != null)
+        {
+            foreach (byte[] packet in _incomingSimulator.TakeDuePackets(nowSeconds))
+            {
+                HandlePacket(packet);
+            }
+        }
+        if (_outgoingSimulator != null && _serverPeer != null)
+        {
+            foreach (byte[] packet in _outgoingSimulator.TakeDuePackets(nowSeconds))
+            {
+                _serverPeer.Send(packet, ToDeliveryMethod((MessageType)packet[0])); // byte 0 = tipo da mensagem
+            }
+        }
+    }
 
     /// <summary>
     /// Envia a direção desejada (comprimento até 1) e o yaw. Retorna o número de sequência usado,
@@ -61,7 +90,12 @@ public sealed class GameClient
         }
         uint sequence = _nextInputSequence;
         _nextInputSequence++;
-        Send(new InputCommandMessage(sequence, directionX, 0f, directionZ, yaw));
+        _recentInputs.Enqueue(new InputFrame(sequence, directionX, 0f, directionZ, yaw));
+        while (_recentInputs.Count > InputCommandMessage.MaxFrames)
+        {
+            _recentInputs.Dequeue();
+        }
+        Send(new InputCommandMessage(_recentInputs.ToArray()));
         return sequence;
     }
 
@@ -106,6 +140,17 @@ public sealed class GameClient
         byte[] packet = packetReader.GetRemainingBytes();
         packetReader.Recycle();
 
+        bool reliable = deliveryMethod is DeliveryMethod.ReliableOrdered or DeliveryMethod.ReliableUnordered or DeliveryMethod.ReliableSequenced;
+        if (_incomingSimulator != null) // rede ruim simulada: o pacote só é tratado quando o atraso vencer
+        {
+            _incomingSimulator.Enqueue(packet, reliable, _clock.Elapsed.TotalSeconds);
+            return;
+        }
+        HandlePacket(packet);
+    }
+
+    private void HandlePacket(byte[] packet)
+    {
         try
         {
             using BinaryReader reader = MessageSerializer.OpenReader(packet, out MessageType type);
@@ -147,8 +192,17 @@ public sealed class GameClient
             return;
         }
         byte[] bytes = MessageSerializer.Serialize(message);
-        // Mesma tradução do servidor: regra vem de MessageDelivery.
-        DeliveryMethod method = MessageDelivery.IsReliable(message.Type) ? DeliveryMethod.ReliableOrdered : DeliveryMethod.Sequenced;
-        _serverPeer.Send(bytes, method);
+        if (_outgoingSimulator != null)
+        {
+            _outgoingSimulator.Enqueue(bytes, MessageDelivery.IsReliable(message.Type), _clock.Elapsed.TotalSeconds);
+            return;
+        }
+        _serverPeer.Send(bytes, ToDeliveryMethod(message.Type));
+    }
+
+    /// <summary>Mesma tradução do servidor: a regra vem de MessageDelivery.</summary>
+    private static DeliveryMethod ToDeliveryMethod(MessageType type)
+    {
+        return MessageDelivery.IsReliable(type) ? DeliveryMethod.ReliableOrdered : DeliveryMethod.Sequenced;
     }
 }

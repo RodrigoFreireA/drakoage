@@ -1,30 +1,39 @@
 namespace Drako.Protocol.Messages;
 
-/// <summary>
-/// Intenção de movimento do cliente. O servidor decide a posição real (autoritativo).
-/// Sequence cresce a cada envio; o servidor ignora comandos mais antigos que o último recebido,
-/// já que pacotes sem entrega garantida podem chegar fora de ordem.
-/// </summary>
-public sealed record InputCommandMessage(uint Sequence, float DirectionX, float DirectionY, float DirectionZ, float Yaw) : IMessage
+/// <summary>Até três passos recentes; a redundância recupera frames perdidos sem entrega garantida.</summary>
+public sealed record InputCommandMessage(IReadOnlyList<InputFrame> Frames) : IMessage
 {
+    public const int MaxFrames = 3;
+
     public MessageType Type => MessageType.InputCommand;
 
     public void WriteBody(BinaryWriter writer)
     {
-        writer.Write(Sequence);
-        writer.Write(DirectionX);
-        writer.Write(DirectionY);
-        writer.Write(DirectionZ);
-        writer.Write(Yaw);
+        ValidateFrameCount(Frames.Count);
+        writer.Write((byte)Frames.Count);
+        foreach (InputFrame frame in Frames)
+        {
+            frame.Write(writer);
+        }
     }
 
     public static InputCommandMessage Read(BinaryReader reader)
     {
-        uint sequence = reader.ReadUInt32();
-        float directionX = reader.ReadSingle();
-        float directionY = reader.ReadSingle();
-        float directionZ = reader.ReadSingle();
-        float yaw = reader.ReadSingle();
-        return new InputCommandMessage(sequence, directionX, directionY, directionZ, yaw);
+        int count = reader.ReadByte();
+        ValidateFrameCount(count);
+        var frames = new List<InputFrame>(count);
+        for (int i = 0; i < count; i++)
+        {
+            frames.Add(InputFrame.Read(reader));
+        }
+        return new InputCommandMessage(frames);
+    }
+
+    private static void ValidateFrameCount(int count)
+    {
+        if (count is < 1 or > MaxFrames)
+        {
+            throw new InvalidDataException($"InputCommand deve conter de 1 a {MaxFrames} frames.");
+        }
     }
 }

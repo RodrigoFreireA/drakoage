@@ -1,4 +1,5 @@
 using Drako.Protocol.Messages;
+using Drako.Client.Network;
 
 namespace Drako.Client;
 
@@ -9,9 +10,19 @@ namespace Drako.Client;
 /// </summary>
 public static class BotRunner
 {
-    public static int Run(double durationSeconds)
+    public static int Run(double durationSeconds, int packetLossPercent = 0, int latencyMs = 0)
     {
-        var session = new ClientSession("bot");
+        if (packetLossPercent is < 0 or > 100 || latencyMs < 0 || latencyMs > int.MaxValue - 20)
+        {
+            Console.Error.WriteLine("Uso: bot [segundos] [perdaPercentual: 0-100] [latenciaMs: >= 0]");
+            return 1;
+        }
+
+        NetworkSimulationSettings requestedSettings = new(packetLossPercent, latencyMs, latencyMs + 20);
+        NetworkSimulationSettings simulationSettings = requestedSettings.IsEnabled
+            ? requestedSettings
+            : NetworkSimulationSettings.None;
+        var session = new ClientSession("bot", simulationSettings);
         session.Connect(ClientSettings.ServerHost, ClientSettings.ServerPort);
 
         EntityState? firstServerState = null;
@@ -44,8 +55,12 @@ public static class BotRunner
 
         bool moved = firstServerState != null && lastServerState != null &&
                      (firstServerState.Value.X != lastServerState.Value.X || firstServerState.Value.Z != lastServerState.Value.Z);
+        Prediction.PredictionStats stats = session.PredictionStats;
         Console.WriteLine($"[bot] resumo: welcome={receivedWelcome}, snapshots={session.Network.SnapshotsReceived}, " +
-                          $"posição mudou={moved}, maior erro de predição={session.MaxPredictionErrorMeters:F3} m");
+                          $"posição mudou={moved}, reconciliações={stats.ReconciliationCount}, " +
+                          $"erros > 0,01 m={stats.ErrorsAboveThresholdCount}, erro médio={stats.AverageErrorMeters:F3} m, " +
+                          $"maior erro={stats.MaxErrorMeters:F3} m, inputs sem confirmação={session.PendingInputCount}");
         return receivedWelcome && session.Network.SnapshotsReceived > 0 && moved ? 0 : 1;
     }
+
 }

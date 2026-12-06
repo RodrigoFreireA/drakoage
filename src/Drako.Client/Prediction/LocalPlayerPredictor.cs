@@ -31,7 +31,7 @@ public sealed class LocalPlayerPredictor
 
     public int PendingInputCount => _pendingInputs.Count;
 
-    /// <summary>Aplica um input enviado ao servidor neste tick. direction já deve estar sanitizada.</summary>
+    /// <summary>Aplica exatamente um passo para o input deste tick, como o servidor. direction já deve estar sanitizada.</summary>
     public void ApplyLocalInput(uint sequence, Vector3 direction)
     {
         if (!HasPosition)

@@ -4,7 +4,7 @@ namespace Drako.Protocol;
 public static class ProtocolInfo
 {
     /// <summary>Aumente sempre que o formato binário de alguma mensagem mudar.</summary>
-    public const ushort Version = 2;
+    public const ushort Version = 3;
 
     /// <summary>Chave exigida na conexão UDP; filtra pacotes que não são do jogo.</summary>
     public const string ConnectionKey = "drakoage";

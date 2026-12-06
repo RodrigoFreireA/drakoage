@@ -26,7 +26,7 @@ public class PredictionTests
             float angle = sequence * 0.2f;
             Vector3 direction = MovementRules.SanitizeDirection(MathF.Sin(angle), MathF.Cos(angle));
             predictor.ApplyLocalInput(sequence, direction);
-            server.ApplyInput(player, new InputCommandMessage(sequence, direction.X, 0f, direction.Z, 0f));
+            server.ApplyInput(player, new InputCommandMessage(new[] { new InputFrame(sequence, direction.X, 0f, direction.Z, 0f) }));
             server.Tick(TickSeconds);
         }
 
@@ -59,6 +59,38 @@ public class PredictionTests
         Assert.Equal(2, predictor.PendingInputCount);
         Assert.Equal(501f, predictor.Position.X, precision: 3);
         Assert.Equal(501f, predictor.Position.Z, precision: 3);
+    }
+
+    [Fact]
+    public void PredictionMatchesServerWithVariableInputDelays()
+    {
+        GameSimulation server = GameSimulation.CreateDefault();
+        Entity player = server.SpawnPlayer(1, "a", 500f, 500f);
+        var predictor = new LocalPlayerPredictor(server.Terrain, TickSeconds);
+        predictor.Reconcile(server.World.Get<Position>(player).Value, 0);
+        uint sequence = 1;
+        for (int tick = 0; tick < 5; tick++)
+        {
+            if (tick % 2 == 1)
+            {
+                var frames = new List<InputFrame>();
+                for (int i = 0; i < 2; i++)
+                {
+                    float x = sequence % 2 == 0 ? 1f : 0f;
+                    float z = sequence % 2 == 0 ? 0f : 1f;
+                    var frame = new InputFrame(sequence++, x, 0f, z, 0f);
+                    frames.Add(frame);
+                    predictor.ApplyLocalInput(frame.Sequence, new Vector3(x, 0f, z));
+                }
+                server.ApplyInput(player, new InputCommandMessage(frames));
+            }
+            server.Tick(TickSeconds);
+        }
+        while (server.World.Get<Player>(player).PendingInputs.Count > 0)
+        {
+            server.Tick(TickSeconds);
+        }
+        Assert.Equal(predictor.Position, server.World.Get<Position>(player).Value);
     }
 
     [Fact]

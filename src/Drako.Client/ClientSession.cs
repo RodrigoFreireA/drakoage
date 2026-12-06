@@ -18,12 +18,13 @@ public sealed class ClientSession
     private readonly FixedTickLoop _tickLoop = new();
     private readonly LocalPlayerPredictor _predictor;
     private readonly SnapshotInterpolator _interpolator;
+    private readonly PredictionStats _predictionStats = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private double _lastUpdateSeconds;
 
-    public ClientSession(string playerName)
+    public ClientSession(string playerName, NetworkSimulationSettings? simulationSettings = null)
     {
-        _client = new GameClient(playerName);
+        _client = new GameClient(playerName, simulationSettings);
         _client.SnapshotReceived += OnSnapshotReceived;
         _predictor = new LocalPlayerPredictor(MovementRules.CreateWorldTerrain(), (float)_tickLoop.TickSeconds);
         _interpolator = new SnapshotInterpolator(_tickLoop.TickSeconds);
@@ -38,10 +39,11 @@ public sealed class ClientSession
     /// <summary>Posição prevista do próprio jogador; null até o primeiro snapshot.</summary>
     public Vector3? PredictedSelfPosition => _predictor.HasPosition ? _predictor.Position : null;
 
-    /// <summary>Maior erro de predição já medido (metros). Perto de zero = cliente e servidor concordam.</summary>
-    public float MaxPredictionErrorMeters { get; private set; }
-
     public float LastPredictionErrorMeters { get; private set; }
+
+    public int PendingInputCount => _predictor.PendingInputCount;
+
+    public PredictionStats PredictionStats => _predictionStats;
 
     public void Connect(string host, int port) => _client.Connect(host, port);
 
@@ -91,6 +93,6 @@ public sealed class ClientSession
         }
         var serverPosition = new Vector3(mine.Value.X, mine.Value.Y, mine.Value.Z);
         LastPredictionErrorMeters = _predictor.Reconcile(serverPosition, snapshot.LastProcessedInputSequence);
-        MaxPredictionErrorMeters = MathF.Max(MaxPredictionErrorMeters, LastPredictionErrorMeters);
+        _predictionStats.RecordReconciliation(LastPredictionErrorMeters);
     }
 }

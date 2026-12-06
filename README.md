@@ -30,11 +30,14 @@ Cliente com janela (WASD para andar, conecta em localhost:7777):
 dotnet run --project src/Drako.Client
 ```
 
-Bot sem janela por 5 segundos (anda em círculo, mostra o erro de predição; sai com código 0 se recebeu Welcome e a posição mudou):
+Bot sem janela por 5 segundos (anda em círculo; pode simular perda percentual e latência-base em ms):
 
 ```powershell
-dotnet run --project src/Drako.Client -- bot 5
+dotnet run --project src/Drako.Client -- bot 10 10 80
 ```
+
+Os argumentos opcionais são `bot [segundos] [perdaPercentual] [latenciaMs]` (padrões: `5 0 0`).
+Com latência, a faixa simulada usa `latenciaMs` a `latenciaMs + 20` ms.
 
 Abrir a janela, salvar um print após 3 segundos e fechar (o arquivo é salvo na pasta atual):
 
@@ -52,8 +55,9 @@ dotnet run --project src/Drako.Client -- print 3 drako-print.png
 - Movimento autoritativo a 5 m/s, preso ao mapa e seguindo a altura do terreno.
 - Cada cliente recebe por tick só as entidades nos 3 x 3 chunks ao redor dele (até 50).
 - Protocolo binário próprio: Hello/Welcome com entrega garantida; InputCommand/Snapshot sem garantia.
-- Predição no cliente: você anda na hora; o servidor aplica um input por tick e informa no Snapshot
-  o último que processou, e o cliente reconcilia (volta à posição do servidor e reaplica o resto).
+- Predição no cliente: cada input é um passo de 50 ms; pacotes repetem os três frames recentes para recuperar perdas.
+  O servidor para sem input e acumula até cinco créditos para recuperar atrasos, mantendo a média em um passo por tick;
+  o Snapshot informa o último frame processado para reconciliação.
 - Os outros jogadores são desenhados 100 ms no passado, interpolados entre snapshots.
 
 ## Próximos passos naturais

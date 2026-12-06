@@ -4,31 +4,34 @@ using Drako.Server.Game.Components;
 
 namespace Drako.Server.Game.Systems;
 
-/// <summary>
-/// A cada tick, tira um input da fila de cada jogador e transforma em velocidade e direção do olhar.
-/// Sem input novo (pacote perdido ou atrasado), repete a última direção.
-/// </summary>
+/// <summary>Concede crédito por tick e aplica somente frames disponíveis, um passo por frame.</summary>
 public sealed class PlayerInputSystem : ISystem
 {
+    private readonly Terrain _terrain;
+
+    public PlayerInputSystem(Terrain terrain)
+    {
+        _terrain = terrain;
+    }
+
     public void Update(World world, float deltaSeconds)
     {
         ComponentStore<Player> players = world.Store<Player>();
+        ComponentStore<Position> positions = world.Store<Position>();
         foreach (Entity entity in players.Entities())
         {
             Player player = players.Get(entity);
-            if (player.PendingInputs.TryDequeue(out QueuedInput input))
+            player.InputCredit = MathF.Min(player.InputCredit + 1f, Player.MaxInputCredit);
+            Position position = positions.Get(entity);
+            while (player.InputCredit >= 1f && player.PendingInputs.TryDequeue(out QueuedInput input))
             {
-                player.CurrentDirection = input.Direction;
-                player.CurrentYaw = input.Yaw;
+                position.Value = MovementRules.Move(position.Value, MovementRules.VelocityFor(input.Direction), deltaSeconds, _terrain);
+                position.Yaw = input.Yaw;
                 player.LastProcessedSequence = input.Sequence;
-                players.Set(entity, player);
+                player.InputCredit -= 1f;
             }
-
-            world.Set(entity, new Velocity { Value = MovementRules.VelocityFor(player.CurrentDirection) });
-
-            Position position = world.Get<Position>(entity);
-            position.Yaw = player.CurrentYaw;
-            world.Set(entity, position);
+            positions.Set(entity, position);
+            players.Set(entity, player);
         }
     }
 }

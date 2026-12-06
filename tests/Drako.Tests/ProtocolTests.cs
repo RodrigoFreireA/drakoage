@@ -30,12 +30,35 @@ public class ProtocolTests
     [Fact]
     public void InputCommandRoundTrip()
     {
-        var original = new InputCommandMessage(Sequence: 7, DirectionX: 0.6f, DirectionY: 0f, DirectionZ: -0.8f, Yaw: 1.5f);
+        var original = new InputCommandMessage(new[] { new InputFrame(7, 0.6f, 0f, -0.8f, 1.5f) });
 
         using BinaryReader reader = MessageSerializer.OpenReader(MessageSerializer.Serialize(original), out MessageType type);
 
         Assert.Equal(MessageType.InputCommand, type);
-        Assert.Equal(original, InputCommandMessage.Read(reader));
+        Assert.Equal(original.Frames, InputCommandMessage.Read(reader).Frames);
+    }
+
+    [Fact]
+    public void InputCommandRoundTripWithThreeFrames()
+    {
+        var original = new InputCommandMessage(new[]
+        {
+            new InputFrame(5, 1f, 0f, 0f, 0.1f),
+            new InputFrame(6, 0f, 0f, 1f, 0.2f),
+            new InputFrame(7, -1f, 0f, 0f, 0.3f),
+        });
+        using BinaryReader reader = MessageSerializer.OpenReader(MessageSerializer.Serialize(original), out MessageType type);
+        Assert.Equal(MessageType.InputCommand, type);
+        Assert.Equal(original.Frames, InputCommandMessage.Read(reader).Frames);
+    }
+
+    [Fact]
+    public void InputCommandRejectsFrameCountsOutsideOneToThree()
+    {
+        Assert.Throws<InvalidDataException>(() => new InputCommandMessage(Array.Empty<InputFrame>()).WriteBody(new BinaryWriter(new MemoryStream())));
+        using var stream = new MemoryStream(new byte[] { 0 });
+        using var reader = new BinaryReader(stream);
+        Assert.Throws<InvalidDataException>(() => InputCommandMessage.Read(reader));
     }
 
     [Fact]
