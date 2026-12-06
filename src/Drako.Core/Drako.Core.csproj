@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Núcleo genérico da engine: matemática, ECS e tick fixo. Sem dependências externas. -->
+</Project>

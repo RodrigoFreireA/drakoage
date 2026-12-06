@@ -1,0 +1,120 @@
+using Drako.Protocol;
+using Drako.Protocol.Messages;
+
+namespace Drako.Tests;
+
+public class ProtocolTests
+{
+    [Fact]
+    public void HelloRoundTrip()
+    {
+        var original = new HelloMessage(ProtocolInfo.Version, "Drako Ção"); // acento testa UTF-8
+
+        using BinaryReader reader = MessageSerializer.OpenReader(MessageSerializer.Serialize(original), out MessageType type);
+
+        Assert.Equal(MessageType.Hello, type);
+        Assert.Equal(original, HelloMessage.Read(reader));
+    }
+
+    [Fact]
+    public void WelcomeRoundTrip()
+    {
+        var original = new WelcomeMessage(EntityId: 42, ServerTick: 123456);
+
+        using BinaryReader reader = MessageSerializer.OpenReader(MessageSerializer.Serialize(original), out MessageType type);
+
+        Assert.Equal(MessageType.Welcome, type);
+        Assert.Equal(original, WelcomeMessage.Read(reader));
+    }
+
+    [Fact]
+    public void InputCommandRoundTrip()
+    {
+        var original = new InputCommandMessage(Sequence: 7, DirectionX: 0.6f, DirectionY: 0f, DirectionZ: -0.8f, Yaw: 1.5f);
+
+        using BinaryReader reader = MessageSerializer.OpenReader(MessageSerializer.Serialize(original), out MessageType type);
+
+        Assert.Equal(MessageType.InputCommand, type);
+        Assert.Equal(original, InputCommandMessage.Read(reader));
+    }
+
+    [Fact]
+    public void SnapshotRoundTrip()
+    {
+        var entities = new List<EntityState>
+        {
+            new(1, 10f, 2.5f, 20f, 0.1f),
+            new(2, 512f, 30f, 600.25f, -3f),
+        };
+        var original = new SnapshotMessage(Tick: 99, entities);
+
+        byte[] bytes = MessageSerializer.Serialize(original);
+        using BinaryReader reader = MessageSerializer.OpenReader(bytes, out MessageType type);
+        SnapshotMessage read = SnapshotMessage.Read(reader);
+
+        Assert.Equal(MessageType.Snapshot, type);
+        Assert.Equal(99u, read.Tick);
+        Assert.Equal(entities, read.Entities);
+        Assert.Equal(1 + 4 + 2 + 2 * EntityState.SizeInBytes, bytes.Length);
+    }
+
+    [Fact]
+    public void FullSnapshotFitsInOneUdpPacket()
+    {
+        var entities = Enumerable.Range(1, SnapshotMessage.MaxEntities).Select(i => new EntityState(i, 0f, 0f, 0f, 0f)).ToList();
+        byte[] bytes = MessageSerializer.Serialize(new SnapshotMessage(1, entities));
+        Assert.True(bytes.Length <= 1200, $"Snapshot cheio tem {bytes.Length} bytes");
+    }
+
+    [Fact]
+    public void LoginIsReliableAndMovementIsNot()
+    {
+        Assert.True(MessageDelivery.IsReliable(MessageType.Hello));
+        Assert.True(MessageDelivery.IsReliable(MessageType.Welcome));
+        Assert.False(MessageDelivery.IsReliable(MessageType.InputCommand));
+        Assert.False(MessageDelivery.IsReliable(MessageType.Snapshot));
+    }
+
+    [Fact]
+    public void TruncatedPacketThrowsEndOfStream()
+    {
+        byte[] bytes = MessageSerializer.Serialize(new WelcomeMessage(1, 2));
+        byte[] truncated = bytes.Take(3).ToArray();
+
+        using BinaryReader reader = MessageSerializer.OpenReader(truncated, out _);
+        Assert.Throws<EndOfStreamException>(() => WelcomeMessage.Read(reader));
+    }
+    [Fact]
+    public void ExtraBytesAfterMessageAreRejected()
+    {
+        byte[] valid = MessageSerializer.Serialize(new WelcomeMessage(1, 2));
+        byte[] withExtra = valid.Concat(new byte[] { 0xFF }).ToArray();
+
+        using BinaryReader reader = MessageSerializer.OpenReader(withExtra, out _);
+        WelcomeMessage.Read(reader);
+
+        Assert.Throws<InvalidDataException>(() => MessageSerializer.EnsureFullyRead(reader));
+    }
+
+    [Fact]
+    public void OversizedPacketIsRejected()
+    {
+        var oversized = new byte[ProtocolInfo.MaxPacketBytes + 1];
+        oversized[0] = (byte)MessageType.Hello;
+
+        Assert.Throws<InvalidDataException>(() => MessageSerializer.OpenReader(oversized, out _));
+    }
+
+    [Fact]
+    public void CorruptedStringLengthIsAMalformedPacketError()
+    {
+        // Hello com versão válida e prefixo de tamanho do nome corrompido (7-bit encoding com bytes demais).
+        byte[] packet = { (byte)MessageType.Hello, 1, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+
+        using BinaryReader reader = MessageSerializer.OpenReader(packet, out _);
+        Exception error = Record.Exception(() => HelloMessage.Read(reader));
+
+        Assert.NotNull(error);
+        Assert.True(MessageSerializer.IsMalformedPacketError(error), $"Exceção não tratada pelo servidor: {error.GetType().Name}");
+    }
+}

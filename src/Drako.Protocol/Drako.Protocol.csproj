@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Mensagens de rede binárias compartilhadas por servidor e cliente. Não conhece a biblioteca de rede. -->
+</Project>

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Servidor autoritativo: simulação do mundo + rede UDP (LiteNetLib). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Drako.Core\Drako.Core.csproj" />
+    <ProjectReference Include="..\Drako.Protocol\Drako.Protocol.csproj" />
+    <PackageReference Include="LiteNetLib" Version="2.1.5" />
+  </ItemGroup>
+</Project>

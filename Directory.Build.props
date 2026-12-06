@@ -1,0 +1,10 @@
+<Project>
+  <!-- Configuração comum a todos os projetos. Para trocar a versão do .NET, mude só TargetFramework aqui. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

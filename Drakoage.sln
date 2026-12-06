@@ -1,0 +1,57 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{06ED147A-C1A2-47B3-AEB0-4D2B4327225C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Drako.Client", "src\Drako.Client\Drako.Client.csproj", "{FD63FD57-E41A-4F36-AAC2-FEAE2C12460B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Drako.Core", "src\Drako.Core\Drako.Core.csproj", "{C5743FBB-AE12-484B-A38D-1337CD3006BC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Drako.Protocol", "src\Drako.Protocol\Drako.Protocol.csproj", "{DDBBB85A-C809-49D9-BD15-8A2843F9B1FD}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Drako.Server", "src\Drako.Server\Drako.Server.csproj", "{76BF364E-6927-432B-802B-47145A556AD5}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{B93E2662-330E-49F8-B303-5FA1EB87D2D7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Drako.Tests", "tests\Drako.Tests\Drako.Tests.csproj", "{6BAA4244-336B-45C8-BBF9-0894900635D3}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{FD63FD57-E41A-4F36-AAC2-FEAE2C12460B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FD63FD57-E41A-4F36-AAC2-FEAE2C12460B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FD63FD57-E41A-4F36-AAC2-FEAE2C12460B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FD63FD57-E41A-4F36-AAC2-FEAE2C12460B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C5743FBB-AE12-484B-A38D-1337CD3006BC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C5743FBB-AE12-484B-A38D-1337CD3006BC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C5743FBB-AE12-484B-A38D-1337CD3006BC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C5743FBB-AE12-484B-A38D-1337CD3006BC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DDBBB85A-C809-49D9-BD15-8A2843F9B1FD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DDBBB85A-C809-49D9-BD15-8A2843F9B1FD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DDBBB85A-C809-49D9-BD15-8A2843F9B1FD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DDBBB85A-C809-49D9-BD15-8A2843F9B1FD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{76BF364E-6927-432B-802B-47145A556AD5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{76BF364E-6927-432B-802B-47145A556AD5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{76BF364E-6927-432B-802B-47145A556AD5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{76BF364E-6927-432B-802B-47145A556AD5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6BAA4244-336B-45C8-BBF9-0894900635D3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6BAA4244-336B-45C8-BBF9-0894900635D3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6BAA4244-336B-45C8-BBF9-0894900635D3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6BAA4244-336B-45C8-BBF9-0894900635D3}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{FD63FD57-E41A-4F36-AAC2-FEAE2C12460B} = {06ED147A-C1A2-47B3-AEB0-4D2B4327225C}
+		{C5743FBB-AE12-484B-A38D-1337CD3006BC} = {06ED147A-C1A2-47B3-AEB0-4D2B4327225C}
+		{DDBBB85A-C809-49D9-BD15-8A2843F9B1FD} = {06ED147A-C1A2-47B3-AEB0-4D2B4327225C}
+		{76BF364E-6927-432B-802B-47145A556AD5} = {06ED147A-C1A2-47B3-AEB0-4D2B4327225C}
+		{6BAA4244-336B-45C8-BBF9-0894900635D3} = {B93E2662-330E-49F8-B303-5FA1EB87D2D7}
+	EndGlobalSection
+EndGlobal
