@@ -7,7 +7,7 @@
 | `src/Drako.Core` | biblioteca | nada | Peças genéricas da engine: matemática, ECS, tick fixo. |
 | `src/Drako.Protocol` | biblioteca | nada | Formato binário das mensagens de rede. Não conhece a LiteNetLib. |
 | `src/Drako.Game` | biblioteca | Core | Regras do jogo usadas igualmente por servidor e cliente (mapa, terreno, movimento). |
-| `src/Drako.Server` | console | Core, Protocol, Game, LiteNetLib | Simulação autoritativa do mundo + rede. |
+| `src/Drako.Server` | console | Core, Protocol, Game, LiteNetLib, Microsoft.Data.Sqlite | Simulação autoritativa do mundo, rede e persistência. |
 | `src/Drako.Client` | console | Core, Protocol, Game, LiteNetLib, Raylib-cs | Cliente de teste (janela) e bot sem janela. |
 | `tests/Drako.Tests` | xUnit | todos | Testes de tick, ECS, protocolo, movimento, área de interesse, predição e interpolação. |
 
@@ -37,8 +37,17 @@ Configuração comum (versão do .NET, nullable, avisos como erro) em `Directory
 - `MovementRules.cs` — direção permitida, velocidade e passo de movimento (limites + terreno).
 
 **Server**
-- `Program.cs` — laço principal: lê a rede, roda ticks, envia snapshots.
-- `Network/GameServer.cs` — LiteNetLib ↔ simulação (Hello → entidade + Welcome; Input → simulação; Snapshot por tick).
+- `Program.cs` — laço principal: lê a rede, conclui logins, roda ticks, envia snapshots, salva a cada 30 s; no Ctrl+C salva tudo e espera o banco.
+- `ServerSettings.cs` — arquivo do banco, intervalo de autosave, auto-registro (só desenvolvimento).
+- `Network/GameServer.cs` — LiteNetLib ↔ simulação: Hello → pedido de login; login concluído → entidade + Welcome;
+  Input → simulação; Snapshot por tick; desconexão → salva o personagem. Recusa de login vai dentro do pacote de
+  desconexão (`RejectLogin`), porque a LiteNetLib descarta mensagens pendentes ao desconectar.
+- `Persistence/PasswordHasher.cs` — PBKDF2-SHA256, salt de 16 bytes, comparação em tempo constante.
+- `Persistence/Database.cs` — abre o SQLite (WAL) e cria as tabelas `accounts` e `characters`.
+- `Persistence/AccountRepository.cs` — SQL à mão, sempre com parâmetros: buscar/criar conta, carregar/salvar personagem (upsert).
+- `Persistence/LoginService.cs` — regra de login: auto-registro, verificação de senha, mesma mensagem para conta inexistente e senha errada.
+- `Persistence/PersistenceWorker.cs` — a única thread que toca no banco e calcula hash; recebe pedidos numa fila e devolve logins concluídos numa fila concorrente.
+- `Persistence/*Record.cs`, `CompletedLogin.cs`, `LoginResult.cs` — dados simples trocados entre as threads.
 - `Game/GameSimulation.cs` — o mundo sem rede: spawn, input, ordem dos sistemas, snapshot.
 - `Game/InterestArea.cs` — quais entidades cada jogador recebe.
 - `Game/Components/` — `Position`, `Velocity`, `Player` (fila, crédito e sequências), `QueuedInput`.
@@ -46,6 +55,7 @@ Configuração comum (versão do .NET, nullable, avisos como erro) em `Directory
 
 **Client**
 - `Program.cs` — escolhe o modo: janela, `bot` ou `print`.
+- `CommandLineOptions.cs` — lê `--conta` e `--senha` em qualquer modo.
 - `ClientSession.cs` — junta rede, predição e interpolação; usado pela janela e pelo bot.
 - `Network/GameClient.cs` — conexão, Hello, inputs numerados, evento por snapshot novo.
 - `Network/NetworkSimulationSettings.cs` — perda e faixa de latência opcionais.
@@ -64,6 +74,15 @@ Configuração comum (versão do .NET, nullable, avisos como erro) em `Directory
 3. `GameServer.SendSnapshots`: para cada jogador, `InterestArea` escolhe as entidades dos 3 x 3 chunks
    ao redor (mais próximas primeiro, até 50) e envia um `Snapshot` com o último input processado daquele jogador.
 
+## Threads do servidor e login
+
+- **Thread principal:** rede, simulação (tick de 20 Hz), estado de quem está online. Nunca espera por banco ou hash.
+- **Thread de persistência (`PersistenceWorker`):** abre o banco, calcula hash (lento de propósito, ~0,3 s) e grava.
+- Login: Hello → a thread principal recusa cedo conta já online ou login repetido → worker verifica/cria a conta e carrega
+  o personagem → a thread principal confere de novo se a conta ficou online enquanto o hash rodava → spawn na posição salva
+  (limitada ao mapa, porque o banco também é entrada não confiável) ou perto do centro → Welcome.
+- Salvamento: a thread principal copia os dados dos jogadores (records) e manda para o worker, que grava numa transação.
+
 ## Fluxo no cliente (por frame)
 
 1. `ClientSession.Update` recebe pacotes. Cada snapshot novo vai para o interpolador e reconcilia a predição.
@@ -77,3 +96,9 @@ Configuração comum (versão do .NET, nullable, avisos como erro) em `Directory
 - Inputs e snapshots usam número de sequência/tick; redundância recupera perda, crédito recupera atrasos curtos sem superar a média de um passo por tick.
 - Tudo roda numa thread só (a LiteNetLib entrega eventos dentro de `PollEvents`).
 - Um arquivo, um propósito. Nada de reflexão ou geração de código.
+- Banco e hash de senha só na thread de persistência; a simulação nunca bloqueia.
+
+## Riscos conhecidos
+
+- A senha trafega sem criptografia no UDP e o auto-registro está ligado: só para desenvolvimento.
+- A fila do `PersistenceWorker` não tem limite e cada login custa ~0,3 s de CPU: limitar fila e tentativas antes de servidor público.

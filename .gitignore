@@ -482,3 +482,8 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Banco local do servidor (contas e personagens)
+*.db
+*.db-shm
+*.db-wal

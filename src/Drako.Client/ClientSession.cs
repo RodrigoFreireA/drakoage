@@ -22,9 +22,9 @@ public sealed class ClientSession
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private double _lastUpdateSeconds;
 
-    public ClientSession(string playerName, NetworkSimulationSettings? simulationSettings = null)
+    public ClientSession(string accountName, string password, NetworkSimulationSettings? simulationSettings = null)
     {
-        _client = new GameClient(playerName, simulationSettings);
+        _client = new GameClient(accountName, password, simulationSettings);
         _client.SnapshotReceived += OnSnapshotReceived;
         _predictor = new LocalPlayerPredictor(MovementRules.CreateWorldTerrain(), (float)_tickLoop.TickSeconds);
         _interpolator = new SnapshotInterpolator(_tickLoop.TickSeconds);

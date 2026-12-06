@@ -13,7 +13,8 @@ public sealed class GameClient
 {
     private readonly EventBasedNetListener _listener = new();
     private readonly NetManager _netManager;
-    private readonly string _playerName;
+    private readonly string _accountName;
+    private readonly string _password;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly NetworkConditionSimulator? _outgoingSimulator;
     private readonly NetworkConditionSimulator? _incomingSimulator;
@@ -21,9 +22,10 @@ public sealed class GameClient
     private uint _nextInputSequence = 1;
     private readonly Queue<InputFrame> _recentInputs = new();
 
-    public GameClient(string playerName, NetworkSimulationSettings? simulationSettings = null)
+    public GameClient(string accountName, string password, NetworkSimulationSettings? simulationSettings = null)
     {
-        _playerName = playerName;
+        _accountName = accountName;
+        _password = password;
         NetworkSimulationSettings settings = simulationSettings ?? NetworkSimulationSettings.None;
         if (settings.IsEnabled)
         {
@@ -43,6 +45,7 @@ public sealed class GameClient
     public SnapshotMessage? LatestSnapshot { get; private set; }
 
     public int SnapshotsReceived { get; private set; }
+    public string? LoginRejectionReason { get; private set; }
 
     /// <summary>Disparado para cada snapshot mais novo que o anterior, dentro de PollNetwork.</summary>
     public event Action<SnapshotMessage>? SnapshotReceived;
@@ -119,7 +122,7 @@ public sealed class GameClient
     private void OnConnected(NetPeer peer)
     {
         _serverPeer = peer;
-        Send(new HelloMessage(ProtocolInfo.Version, _playerName));
+        Send(new HelloMessage(ProtocolInfo.Version, _accountName, _password));
     }
 
     private void OnDisconnected(NetPeer peer, DisconnectInfo info)
@@ -127,6 +130,12 @@ public sealed class GameClient
         _serverPeer = null;
         MyEntityId = null;
         Console.WriteLine($"[rede] desconectado: {info.Reason}");
+
+        // Login recusado: o servidor manda o LoginRejected dentro do próprio pacote de desconexão.
+        if (info.AdditionalData != null && info.AdditionalData.AvailableBytes > 0)
+        {
+            HandlePacket(info.AdditionalData.GetRemainingBytes());
+        }
     }
 
     private void OnNetworkReceive(NetPeer peer, NetPacketReader packetReader, byte channel, DeliveryMethod deliveryMethod)
@@ -172,6 +181,11 @@ public sealed class GameClient
                         LatestSnapshot = snapshot;
                         SnapshotReceived?.Invoke(snapshot);
                     }
+                    break;
+                case MessageType.LoginRejected:
+                    LoginRejectionReason = LoginRejectedMessage.Read(reader).Reason;
+                    MessageSerializer.EnsureFullyRead(reader);
+                    Console.WriteLine($"[login] rejeitado: {LoginRejectionReason}");
                     break;
                 default:
                     Console.WriteLine($"[rede] mensagem inesperada do servidor: {type}");

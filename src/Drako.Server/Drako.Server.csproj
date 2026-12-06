@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <ProjectReference Include="..\Drako.Core\Drako.Core.csproj" />
     <ProjectReference Include="..\Drako.Protocol\Drako.Protocol.csproj" />
     <ProjectReference Include="..\Drako.Game\Drako.Game.csproj" />

@@ -8,12 +8,40 @@ public class ProtocolTests
     [Fact]
     public void HelloRoundTrip()
     {
-        var original = new HelloMessage(ProtocolInfo.Version, "Drako Ção"); // acento testa UTF-8
+        var original = new HelloMessage(ProtocolInfo.Version, "Drako", "senha123");
 
         using BinaryReader reader = MessageSerializer.OpenReader(MessageSerializer.Serialize(original), out MessageType type);
 
         Assert.Equal(MessageType.Hello, type);
         Assert.Equal(original, HelloMessage.Read(reader));
+    }
+
+    [Fact]
+    public void LoginRejectedRoundTrip()
+    {
+        var original = new LoginRejectedMessage("Conta ou senha inválida");
+        using BinaryReader reader = MessageSerializer.OpenReader(MessageSerializer.Serialize(original), out MessageType type);
+        Assert.Equal(MessageType.LoginRejected, type);
+        Assert.Equal(original, LoginRejectedMessage.Read(reader));
+    }
+
+    [Theory]
+    [InlineData("ab", "senha-valida")]
+    [InlineData("NomeMuitoLongoQueExcedeLimitePermitido123", "senha-valida")]
+    [InlineData("Drako", "12345")]
+    [InlineData("Drako", "12345678901234567890123456789012345678901234567890123456789012345")]
+    public void HelloRejectsAccountAndPasswordOutsideLimits(string account, string password)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(ProtocolInfo.Version);
+            writer.Write(account);
+            writer.Write(password);
+        }
+        stream.Position = 0;
+        using var reader = new BinaryReader(stream);
+        Assert.Throws<InvalidDataException>(() => HelloMessage.Read(reader));
     }
 
     [Fact]

@@ -10,4 +10,5 @@ public enum MessageType : byte
     Welcome = 2,      // servidor -> cliente, entrega garantida
     InputCommand = 3, // cliente -> servidor, sem entrega garantida
     Snapshot = 4,     // servidor -> cliente, sem entrega garantida
+    LoginRejected = 5,
 }

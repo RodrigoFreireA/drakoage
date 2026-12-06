@@ -16,9 +16,9 @@ public static class ClientWindow
     /// screenshotAfterSeconds: se informado, salva um print e fecha (uso em testes).
     /// screenshotFile deve ser só o nome do arquivo: o Raylib sempre salva na pasta atual.
     /// </summary>
-    public static void Run(double? screenshotAfterSeconds, string screenshotFile)
+    public static void Run(double? screenshotAfterSeconds, string screenshotFile, string accountName = "jogador", string password = "jogador123")
     {
-        var session = new ClientSession("jogador");
+        var session = new ClientSession(accountName, password);
         session.Connect(ClientSettings.ServerHost, ClientSettings.ServerPort);
 
         Raylib.InitWindow(ClientSettings.WindowSizePixels, ClientSettings.WindowSizePixels, "drakoage - cliente de teste");
@@ -64,6 +64,11 @@ public static class ClientWindow
 
         if (session.PredictedSelfPosition is not Vector3 me)
         {
+            if (session.Network.LoginRejectionReason is string reason)
+            {
+                Raylib.DrawText("Login rejeitado: " + reason, 20, 20, 20, Color.Red);
+                return;
+            }
             Raylib.DrawText("Conectando em " + ClientSettings.ServerHost + ":" + ClientSettings.ServerPort + "...", 20, 20, 20, Color.LightGray);
             return;
         }

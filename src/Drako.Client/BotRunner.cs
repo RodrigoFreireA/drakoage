@@ -10,7 +10,7 @@ namespace Drako.Client;
 /// </summary>
 public static class BotRunner
 {
-    public static int Run(double durationSeconds, int packetLossPercent = 0, int latencyMs = 0)
+    public static int Run(double durationSeconds, int packetLossPercent = 0, int latencyMs = 0, string accountName = "bot", string password = "bot12345")
     {
         if (packetLossPercent is < 0 or > 100 || latencyMs < 0 || latencyMs > int.MaxValue - 20)
         {
@@ -22,7 +22,7 @@ public static class BotRunner
         NetworkSimulationSettings simulationSettings = requestedSettings.IsEnabled
             ? requestedSettings
             : NetworkSimulationSettings.None;
-        var session = new ClientSession("bot", simulationSettings);
+        var session = new ClientSession(accountName, password, simulationSettings);
         session.Connect(ClientSettings.ServerHost, ClientSettings.ServerPort);
 
         EntityState? firstServerState = null;
@@ -56,10 +56,15 @@ public static class BotRunner
         bool moved = firstServerState != null && lastServerState != null &&
                      (firstServerState.Value.X != lastServerState.Value.X || firstServerState.Value.Z != lastServerState.Value.Z);
         Prediction.PredictionStats stats = session.PredictionStats;
-        Console.WriteLine($"[bot] resumo: welcome={receivedWelcome}, snapshots={session.Network.SnapshotsReceived}, " +
+        string loginStatus = session.Network.LoginRejectionReason == null ? "ok" : $"rejeitado ({session.Network.LoginRejectionReason})";
+        Console.WriteLine($"[bot] resumo: login={loginStatus}, welcome={receivedWelcome}, snapshots={session.Network.SnapshotsReceived}, " +
                           $"posição mudou={moved}, reconciliações={stats.ReconciliationCount}, " +
                           $"erros > 0,01 m={stats.ErrorsAboveThresholdCount}, erro médio={stats.AverageErrorMeters:F3} m, " +
                           $"maior erro={stats.MaxErrorMeters:F3} m, inputs sem confirmação={session.PendingInputCount}");
+        if (session.Network.LoginRejectionReason != null)
+        {
+            return 1;
+        }
         return receivedWelcome && session.Network.SnapshotsReceived > 0 && moved ? 0 : 1;
     }
 

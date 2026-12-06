@@ -16,6 +16,7 @@ public struct Player
     public int PeerId;
 
     public string Name;
+    public long AccountId;
 
     /// <summary>
     /// Inputs recebidos e ainda não aplicados. Fila é um objeto: cópias deste struct compartilham a mesma fila.

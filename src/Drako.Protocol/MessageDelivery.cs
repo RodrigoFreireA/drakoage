@@ -16,6 +16,7 @@ public static class MessageDelivery
         {
             case MessageType.Hello:
             case MessageType.Welcome:
+            case MessageType.LoginRejected:
                 return true;
             case MessageType.InputCommand:
             case MessageType.Snapshot:

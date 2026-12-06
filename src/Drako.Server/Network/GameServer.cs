@@ -4,6 +4,7 @@ using Drako.Game;
 using Drako.Protocol.Messages;
 using Drako.Server.Game;
 using LiteNetLib;
+using Drako.Server.Persistence;
 
 namespace Drako.Server.Network;
 
@@ -17,14 +18,19 @@ public sealed class GameServer
     private readonly GameSimulation _simulation;
     private readonly EventBasedNetListener _listener = new();
     private readonly NetManager _netManager;
+    private readonly PersistenceWorker _persistence;
+    private readonly HashSet<int> _pendingLogins = new();
+    private readonly Dictionary<string, int> _onlineAccounts = new(StringComparer.OrdinalIgnoreCase);
 
     // Jogadores que já mandaram Hello e têm entidade no mundo.
     private readonly Dictionary<int, Entity> _entityByPeerId = new();
     private readonly Dictionary<int, NetPeer> _peerById = new();
 
-    public GameServer(GameSimulation simulation)
+    /// <summary>Associa a simulação e persistência aos eventos de rede.</summary>
+    public GameServer(GameSimulation simulation, PersistenceWorker persistence)
     {
         _simulation = simulation;
+        _persistence = persistence;
         _netManager = new NetManager(_listener);
 
         _listener.ConnectionRequestEvent += request => request.AcceptIfKey(ProtocolInfo.ConnectionKey);
@@ -33,8 +39,10 @@ public sealed class GameServer
         _listener.NetworkReceiveEvent += OnNetworkReceive;
     }
 
+    /// <summary>Retorna quantos jogadores possuem entidade ativa no mundo.</summary>
     public int PlayerCount => _entityByPeerId.Count;
 
+    /// <summary>Abre o servidor UDP na porta informada.</summary>
     public void Start(int port)
     {
         if (!_netManager.Start(port))
@@ -43,10 +51,70 @@ public sealed class GameServer
         }
     }
 
-    public void Stop() => _netManager.Stop();
+    /// <summary>Encerra o servidor UDP.</summary>
+    public void Stop()
+    {
+        _netManager.Stop();
+    }
+
+    /// <summary>Aplica na thread principal os logins concluídos pelo worker.</summary>
+    public void ProcessCompletedLogins()
+    {
+        while (_persistence.CompletedLogins.TryDequeue(out CompletedLogin? completed))
+        {
+            _pendingLogins.Remove(completed.PeerId);
+            if (!_peerById.TryGetValue(completed.PeerId, out NetPeer? peer))
+            {
+                continue;
+            }
+
+            LoginResult result = completed.Result;
+            if (!result.Success)
+            {
+                RejectLogin(peer, result.Reason);
+                Console.WriteLine($"[login] rejeitado peer {peer.Id}: {result.Reason}");
+                continue;
+            }
+            // O worker pode ter validado a senha enquanto outra sessão entrava.
+            if (_onlineAccounts.ContainsKey(result.AccountName))
+            {
+                RejectLogin(peer, "Conta já está online");
+                continue;
+            }
+            CharacterRecord? saved = result.Character;
+            float center = WorldSettings.MapSizeMeters / 2f;
+            float x = saved?.X ?? center + Random.Shared.NextSingle() * 20f - 10f;
+            float z = saved?.Z ?? center + Random.Shared.NextSingle() * 20f - 10f;
+            // Posições externas ao mapa ou não finitas não podem entrar na simulação.
+            x = Math.Clamp(float.IsFinite(x) ? x : center, 0f, WorldSettings.MapSizeMeters);
+            z = Math.Clamp(float.IsFinite(z) ? z : center, 0f, WorldSettings.MapSizeMeters);
+            float yaw = saved != null && float.IsFinite(saved.Yaw) ? saved.Yaw : 0f;
+            Entity entity = _simulation.SpawnPlayer(peer.Id, result.AccountId, saved?.Name ?? result.AccountName, x, z, yaw);
+            _entityByPeerId[peer.Id] = entity;
+            _onlineAccounts[result.AccountName] = peer.Id;
+            Send(peer, new WelcomeMessage(entity.Id, _simulation.CurrentTick));
+            string origin = saved != null ? "posição salva" : "personagem novo";
+            Console.WriteLine($"[login] conta {result.AccountId} ({result.AccountName}) entrou como entidade {entity.Id} em ({x:F1}, {z:F1}), {origin}");
+        }
+    }
+
+    /// <summary>Agenda o salvamento de todos os jogadores ativos.</summary>
+    public void SaveAllPlayers()
+    {
+        var characters = _entityByPeerId.Values.Select(_simulation.CaptureCharacter).ToArray();
+        if (characters.Length > 0)
+        {
+            _persistence.RequestSave(characters);
+        }
+
+        Console.WriteLine($"[persistência] salvamento solicitado: {characters.Length} personagem(ns)");
+    }
 
     /// <summary>Processa pacotes recebidos. Chame com frequência (a cada volta do laço principal).</summary>
-    public void PollNetwork() => _netManager.PollEvents();
+    public void PollNetwork()
+    {
+        _netManager.PollEvents();
+    }
 
     /// <summary>Envia a cada jogador as entidades perto dele. Chame uma vez por tick, depois de simular.</summary>
     public void SendSnapshots()
@@ -67,8 +135,17 @@ public sealed class GameServer
 
     private void OnPeerDisconnected(NetPeer peer, DisconnectInfo info)
     {
+        _pendingLogins.Remove(peer.Id);
         if (_entityByPeerId.Remove(peer.Id, out Entity entity))
         {
+            CharacterRecord character = _simulation.CaptureCharacter(entity);
+            _persistence.RequestSave(new[] { character });
+            Console.WriteLine($"[persistência] salvando {character.Name} ao sair: ({character.X:F1}, {character.Z:F1})");
+            string? accountName = _onlineAccounts.FirstOrDefault(pair => pair.Value == peer.Id).Key;
+            if (accountName != null)
+            {
+                _onlineAccounts.Remove(accountName);
+            }
             _simulation.RemoveEntity(entity);
         }
         _peerById.Remove(peer.Id);
@@ -128,21 +205,30 @@ public sealed class GameServer
             return; // Hello repetido: ignora
         }
 
-        string name = hello.PlayerName.Trim();
-        if (name.Length > WorldSettings.MaxPlayerNameLength)
+        if (_pendingLogins.Contains(peer.Id))
         {
-            name = name.Substring(0, WorldSettings.MaxPlayerNameLength);
+            Console.WriteLine($"[login] rejeitado peer {peer.Id}: login já em andamento");
+            RejectLogin(peer, "Login já está em andamento");
+            return;
         }
+        if (_onlineAccounts.ContainsKey(hello.AccountName))
+        {
+            Console.WriteLine($"[login] rejeitado peer {peer.Id}: conta {hello.AccountName} já está online");
+            RejectLogin(peer, "Conta já está online");
+            return;
+        }
+        _pendingLogins.Add(peer.Id);
+        _persistence.RequestLogin(peer.Id, hello.AccountName, hello.Password);
+    }
 
-        // Nasce perto do centro do mapa, com um pequeno deslocamento para os jogadores não se sobreporem.
-        float center = WorldSettings.MapSizeMeters / 2f;
-        float x = center + Random.Shared.NextSingle() * 20f - 10f;
-        float z = center + Random.Shared.NextSingle() * 20f - 10f;
-        Entity entity = _simulation.SpawnPlayer(peer.Id, name, x, z);
-        _entityByPeerId[peer.Id] = entity;
-
-        Send(peer, new WelcomeMessage(entity.Id, _simulation.CurrentTick));
-        Console.WriteLine($"[jogo] '{name}' entrou como entidade {entity.Id}");
+    /// <summary>
+    /// Recusa o login enviando o motivo DENTRO do pacote de desconexão. Mandar LoginRejected e chamar
+    /// Disconnect logo depois não funciona: a LiteNetLib descarta mensagens ainda na fila ao desconectar.
+    /// </summary>
+    private void RejectLogin(NetPeer peer, string reason)
+    {
+        byte[] rejection = MessageSerializer.Serialize(new LoginRejectedMessage(reason));
+        _netManager.DisconnectPeer(peer, rejection);
     }
 
     private void HandleInput(NetPeer peer, InputCommandMessage input)

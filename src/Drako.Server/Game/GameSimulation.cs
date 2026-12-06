@@ -4,6 +4,7 @@ using Drako.Game;
 using Drako.Protocol.Messages;
 using Drako.Server.Game.Components;
 using Drako.Server.Game.Systems;
+using Drako.Server.Persistence;
 
 namespace Drako.Server.Game;
 
@@ -33,17 +34,27 @@ public sealed class GameSimulation
     public static GameSimulation CreateDefault() => new GameSimulation(MovementRules.CreateWorldTerrain());
 
     /// <summary>Cria a entidade de um jogador parado no ponto (x, z), já apoiada no terreno.</summary>
-    public Entity SpawnPlayer(int peerId, string name, float x, float z)
+    public Entity SpawnPlayer(int peerId, long accountId, string name, float x, float z, float yaw = 0f)
     {
         Entity entity = World.CreateEntity();
-        World.Set(entity, new Position { Value = new Vector3(x, Terrain.HeightAt(x, z), z), Yaw = 0f });
+        World.Set(entity, new Position { Value = new Vector3(x, Terrain.HeightAt(x, z), z), Yaw = yaw });
         World.Set(entity, new Player
         {
             PeerId = peerId,
             Name = name,
+            AccountId = accountId,
             PendingInputs = new Queue<QueuedInput>(),
         });
         return entity;
+    }
+
+    public Entity SpawnPlayer(int peerId, string name, float x, float z) => SpawnPlayer(peerId, peerId, name, x, z);
+
+    public CharacterRecord CaptureCharacter(Entity entity)
+    {
+        Player player = World.Get<Player>(entity);
+        Position position = World.Get<Position>(entity);
+        return new CharacterRecord(player.AccountId, player.Name, position.Value.X, position.Value.Y, position.Value.Z, position.Yaw);
     }
 
     public void RemoveEntity(Entity entity) => World.DestroyEntity(entity);
