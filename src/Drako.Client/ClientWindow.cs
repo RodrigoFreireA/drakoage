@@ -1,5 +1,6 @@
 using Drako.Core.Math;
 using Drako.Game;
+using Drako.Protocol;
 using Drako.Protocol.Messages;
 using Raylib_cs;
 
@@ -7,11 +8,12 @@ namespace Drako.Client;
 
 /// <summary>
 /// Janela Raylib com visão de cima (plano XZ). Câmera centrada no próprio jogador.
-/// Sem arte: grade de chunks, círculos para entidades (verde = você, vermelho = outros).
+/// Sem arte: grade de chunks, círculos coloridos pelo tipo da entidade.
 /// Você aparece na posição prevista (responde na hora); os outros aparecem interpolados.
 /// </summary>
 public static class ClientWindow
 {
+    private static bool _showInventory;
     /// <summary>
     /// screenshotAfterSeconds: se informado, salva um print e fecha (uso em testes).
     /// screenshotFile deve ser só o nome do arquivo: o Raylib sempre salva na pasta atual.
@@ -28,6 +30,10 @@ public static class ClientWindow
         {
             (float directionX, float directionZ) = ReadWasd();
             session.Update(directionX, directionZ);
+            if (Raylib.IsKeyPressed(KeyboardKey.Tab)) session.SelectNextTarget();
+            if (Raylib.IsKeyPressed(KeyboardKey.Escape)) session.ClearTarget();
+            if (Raylib.IsKeyPressed(KeyboardKey.E)) session.PickupNearestLoot();
+            if (Raylib.IsKeyPressed(KeyboardKey.I)) _showInventory = !_showInventory;
 
             Raylib.BeginDrawing();
             Draw(session);
@@ -78,24 +84,35 @@ public static class ClientWindow
         List<EntityState> others = session.OtherEntities();
         foreach (EntityState other in others)
         {
-            DrawEntity(other.X, other.Z, other.Yaw, me, isSelf: false);
+            DrawEntity(other, me, isSelf: false, selected: session.SelectedTargetId == other.EntityId);
         }
-        DrawEntity(me.X, me.Z, session.CurrentYaw, me, isSelf: true);
+        EntityState? ownState = session.Network.FindMyState();
+        if (ownState is EntityState own) DrawEntity(own with { X = me.X, Y = me.Y, Z = me.Z, Yaw = session.CurrentYaw }, me, isSelf: true, selected: false);
 
         string info = $"tick {session.Network.LatestSnapshot?.Tick} | entidade {session.Network.MyEntityId} | " +
                       $"pos ({me.X:F1}, {me.Y:F1}, {me.Z:F1}) | outros {others.Count} | erro predição {session.LastPredictionErrorMeters:F2} m";
         Raylib.DrawText(info, 10, 10, 18, Color.RayWhite);
-        Raylib.DrawText("WASD para andar", 10, ClientSettings.WindowSizePixels - 28, 18, Color.Gray);
+        Raylib.DrawText("WASD andar | Tab alvo | Esc limpar", 10, ClientSettings.WindowSizePixels - 28, 18, Color.Gray);
+        if (_showInventory && session.Inventory is InventoryUpdateMessage inventory)
+            for (int i = 0; i < inventory.Slots.Count; i++)
+            {
+                InventorySlot slot = inventory.Slots[i];
+                string label = slot.ItemId == 0 ? "vazio" : ItemCatalog.Find(slot.ItemId)?.Name + " x" + slot.Quantity;
+                Raylib.DrawText($"{i + 1}: {label}", 12, 40 + i * 20, 16, Color.RayWhite);
+            }
     }
 
-    private static void DrawEntity(float worldX, float worldZ, float yaw, Vector3 camera, bool isSelf)
+    private static void DrawEntity(EntityState state, Vector3 camera, bool isSelf, bool selected)
     {
-        (int screenX, int screenY) = WorldToScreen(worldX, worldZ, camera.X, camera.Z);
-        Raylib.DrawCircle(screenX, screenY, isSelf ? 8f : 7f, isSelf ? Color.Green : Color.Red);
+        (int screenX, int screenY) = WorldToScreen(state.X, state.Z, camera.X, camera.Z);
+        Color color = state.Kind switch { EntityKind.Player => Color.Blue, EntityKind.Monster => Color.Red, EntityKind.Loot => Color.Yellow, _ => Color.Gray };
+        Raylib.DrawCircle(screenX, screenY, selected ? 11f : isSelf ? 8f : 7f, color);
+        Raylib.DrawRectangle(screenX - 12, screenY - 17, 24, 3, Color.DarkGray);
+        if (state.MaxHealth > 0) Raylib.DrawRectangle(screenX - 12, screenY - 17, (int)(24f * state.Health / state.MaxHealth), 3, Color.Green);
 
         // Pequena linha mostrando para onde a entidade está virada.
-        int lookX = screenX + (int)(MathF.Sin(yaw) * 14f);
-        int lookY = screenY + (int)(MathF.Cos(yaw) * 14f);
+        int lookX = screenX + (int)(MathF.Sin(state.Yaw) * 14f);
+        int lookY = screenY + (int)(MathF.Cos(state.Yaw) * 14f);
         Raylib.DrawLine(screenX, screenY, lookX, lookY, Color.White);
     }
 

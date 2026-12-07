@@ -11,4 +11,8 @@ public enum MessageType : byte
     InputCommand = 3, // cliente -> servidor, sem entrega garantida
     Snapshot = 4,     // servidor -> cliente, sem entrega garantida
     LoginRejected = 5,
+    SelectTarget = 6, // cliente -> servidor, entrega garantida
+    CombatEvent = 7,  // servidor -> cliente, entrega garantida
+    PickupLoot = 8,    // cliente -> servidor, entrega garantida
+    InventoryUpdate = 9, // servidor -> cliente, entrega garantida
 }

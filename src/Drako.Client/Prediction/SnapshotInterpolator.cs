@@ -105,7 +105,7 @@ public sealed class SnapshotInterpolator
             from.X + (to.X - from.X) * t,
             from.Y + (to.Y - from.Y) * t,
             from.Z + (to.Z - from.Z) * t,
-            LerpAngle(from.Yaw, to.Yaw, t));
+            LerpAngle(from.Yaw, to.Yaw, t), to.Kind, to.Health, to.MaxHealth);
     }
 
     /// <summary>Interpola ângulos pelo caminho mais curto (de 350° para 10° passa por 0°, não por 180°).</summary>

@@ -17,6 +17,10 @@ public static class MessageDelivery
             case MessageType.Hello:
             case MessageType.Welcome:
             case MessageType.LoginRejected:
+            case MessageType.SelectTarget:
+            case MessageType.CombatEvent:
+            case MessageType.PickupLoot:
+            case MessageType.InventoryUpdate:
                 return true;
             case MessageType.InputCommand:
             case MessageType.Snapshot:

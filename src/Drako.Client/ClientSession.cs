@@ -26,6 +26,7 @@ public sealed class ClientSession
     {
         _client = new GameClient(accountName, password, simulationSettings);
         _client.SnapshotReceived += OnSnapshotReceived;
+        _client.CombatEventReceived += OnCombatEventReceived;
         _predictor = new LocalPlayerPredictor(MovementRules.CreateWorldTerrain(), (float)_tickLoop.TickSeconds);
         _interpolator = new SnapshotInterpolator(_tickLoop.TickSeconds);
     }
@@ -44,6 +45,17 @@ public sealed class ClientSession
     public int PendingInputCount => _predictor.PendingInputCount;
 
     public PredictionStats PredictionStats => _predictionStats;
+    public int? SelectedTargetId { get; private set; }
+    public event Action<CombatEventMessage>? CombatEventReceived;
+    public InventoryUpdateMessage? Inventory => _client.LatestInventoryUpdate;
+
+    public void PickupNearestLoot()
+    {
+        if (_client.LatestSnapshot == null || PredictedSelfPosition is not Vector3 me) return;
+        EntityState? loot = _client.LatestSnapshot.Entities.Where(state => state.Kind == Drako.Protocol.EntityKind.Loot)
+            .OrderBy(state => DistanceSquared(state, me)).Cast<EntityState?>().FirstOrDefault();
+        if (loot is EntityState state) _client.SendPickupLoot(state.EntityId);
+    }
 
     public void Connect(string host, int port) => _client.Connect(host, port);
 
@@ -82,6 +94,39 @@ public sealed class ClientSession
         return states;
     }
 
+    public void SelectNextTarget()
+    {
+        if (_client.LatestSnapshot == null || PredictedSelfPosition is not Vector3 me)
+        {
+            return;
+        }
+        List<EntityState> candidates = _client.LatestSnapshot.Entities
+            .Where(state => state.EntityId != _client.MyEntityId && state.Health > 0)
+            .Where(state => DistanceSquared(state, me) <= 900f)
+            .OrderBy(state => DistanceSquared(state, me)).ToList();
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+        int current = candidates.FindIndex(state => state.EntityId == SelectedTargetId);
+        SelectedTargetId = candidates[(current + 1) % candidates.Count].EntityId;
+        _client.SendSelectTarget(SelectedTargetId.Value);
+    }
+
+    public void ClearTarget()
+    {
+        SelectedTargetId = null;
+        _client.SendSelectTarget(0);
+    }
+
+    private static float DistanceSquared(EntityState state, Vector3 position)
+    {
+        float x = state.X - position.X;
+        float y = state.Y - position.Y;
+        float z = state.Z - position.Z;
+        return x * x + y * y + z * z;
+    }
+
     private void OnSnapshotReceived(SnapshotMessage snapshot)
     {
         _interpolator.Add(snapshot, NowSeconds);
@@ -94,5 +139,14 @@ public sealed class ClientSession
         var serverPosition = new Vector3(mine.Value.X, mine.Value.Y, mine.Value.Z);
         LastPredictionErrorMeters = _predictor.Reconcile(serverPosition, snapshot.LastProcessedInputSequence);
         _predictionStats.RecordReconciliation(LastPredictionErrorMeters);
+    }
+
+    private void OnCombatEventReceived(CombatEventMessage combatEvent)
+    {
+        if (combatEvent.TargetDied && SelectedTargetId == combatEvent.TargetId)
+        {
+            SelectedTargetId = null;
+        }
+        CombatEventReceived?.Invoke(combatEvent);
     }
 }

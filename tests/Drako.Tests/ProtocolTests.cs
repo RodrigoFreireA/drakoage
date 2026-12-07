@@ -94,8 +94,8 @@ public class ProtocolTests
     {
         var entities = new List<EntityState>
         {
-            new(1, 10f, 2.5f, 20f, 0.1f),
-            new(2, 512f, 30f, 600.25f, -3f),
+            new(1, 10f, 2.5f, 20f, 0.1f, EntityKind.Player, 80, 100),
+            new(2, 512f, 30f, 600.25f, -3f, EntityKind.Monster, 0, 0),
         };
         var original = new SnapshotMessage(Tick: 99, LastProcessedInputSequence: 41, entities);
 
@@ -107,15 +107,52 @@ public class ProtocolTests
         Assert.Equal(99u, read.Tick);
         Assert.Equal(41u, read.LastProcessedInputSequence);
         Assert.Equal(entities, read.Entities);
+        Assert.Equal(25, EntityState.SizeInBytes);
         Assert.Equal(1 + 4 + 4 + 2 + 2 * EntityState.SizeInBytes, bytes.Length);
     }
 
     [Fact]
     public void FullSnapshotFitsInOneUdpPacket()
     {
-        var entities = Enumerable.Range(1, SnapshotMessage.MaxEntities).Select(i => new EntityState(i, 0f, 0f, 0f, 0f)).ToList();
+        var entities = Enumerable.Range(1, SnapshotMessage.MaxEntities).Select(i => new EntityState(i, 0f, 0f, 0f, 0f, EntityKind.Player, 100, 100)).ToList();
         byte[] bytes = MessageSerializer.Serialize(new SnapshotMessage(1, 0, entities));
+        Assert.Equal(1011, bytes.Length);
         Assert.True(bytes.Length <= 1200, $"Snapshot cheio tem {bytes.Length} bytes");
+    }
+
+    [Fact]
+    public void SelectTargetRoundTrip()
+    {
+        var original = new SelectTargetMessage(42);
+        using BinaryReader reader = MessageSerializer.OpenReader(MessageSerializer.Serialize(original), out MessageType type);
+        Assert.Equal(MessageType.SelectTarget, type);
+        Assert.Equal(original, SelectTargetMessage.Read(reader));
+    }
+
+    [Fact]
+    public void CombatEventRoundTrip()
+    {
+        var original = new CombatEventMessage(3, 8, 10, true);
+        using BinaryReader reader = MessageSerializer.OpenReader(MessageSerializer.Serialize(original), out MessageType type);
+        Assert.Equal(MessageType.CombatEvent, type);
+        Assert.Equal(original, CombatEventMessage.Read(reader));
+    }
+
+    [Fact]
+    public void LootMessagesRoundTrip()
+    {
+        var pickup = new PickupLootMessage(123);
+        using (BinaryReader reader = MessageSerializer.OpenReader(MessageSerializer.Serialize(pickup), out MessageType pickupType))
+        {
+            Assert.Equal(MessageType.PickupLoot, pickupType);
+            Assert.Equal(pickup, PickupLootMessage.Read(reader));
+        }
+        var update = new InventoryUpdateMessage(Enumerable.Range(0, 20).Select(i => new InventorySlot((ushort)(i == 0 ? 1 : 0), (ushort)(i == 0 ? 3 : 0))).ToArray());
+        using BinaryReader inventoryReader = MessageSerializer.OpenReader(MessageSerializer.Serialize(update), out MessageType inventoryType);
+        Assert.Equal(MessageType.InventoryUpdate, inventoryType);
+        Assert.Equal(update.Slots, InventoryUpdateMessage.Read(inventoryReader).Slots);
+        Assert.True(MessageDelivery.IsReliable(MessageType.PickupLoot));
+        Assert.True(MessageDelivery.IsReliable(MessageType.InventoryUpdate));
     }
 
     [Fact]
@@ -123,6 +160,8 @@ public class ProtocolTests
     {
         Assert.True(MessageDelivery.IsReliable(MessageType.Hello));
         Assert.True(MessageDelivery.IsReliable(MessageType.Welcome));
+        Assert.True(MessageDelivery.IsReliable(MessageType.SelectTarget));
+        Assert.True(MessageDelivery.IsReliable(MessageType.CombatEvent));
         Assert.False(MessageDelivery.IsReliable(MessageType.InputCommand));
         Assert.False(MessageDelivery.IsReliable(MessageType.Snapshot));
     }

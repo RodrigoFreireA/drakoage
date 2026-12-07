@@ -71,6 +71,18 @@ public sealed class AccountRepositoryTests
 
         Assert.Equal(new CharacterRecord(login.AccountId, "Jogador", 9.25f, 8.5f, 7.75f, 1.8f), repository.LoadCharacter(login.AccountId));
     }
+
+    [Fact]
+    public void CharacterItemsAreSavedAndLoaded()
+    {
+        using var database = new TemporaryDatabase();
+        var repository = new AccountRepository(database.Database);
+        var login = new LoginService(repository, iterations: 100).Login("Inventario", "senha");
+        var items = new Drako.Server.Persistence.PersistedItemStack?[] { new(1, 12), null, new(3, 999) };
+        repository.SaveCharacter(new CharacterRecord(login.AccountId, "Inventario", 1, 2, 3, 4, items));
+        Assert.Equal(items[0], repository.LoadCharacter(login.AccountId)!.Items![0]);
+        Assert.Equal(items[2], repository.LoadCharacter(login.AccountId)!.Items![2]);
+    }
 }
 
 /// <summary>Verifica a execução ordenada dos pedidos de persistência.</summary>

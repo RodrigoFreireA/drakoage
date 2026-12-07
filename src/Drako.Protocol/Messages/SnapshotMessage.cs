@@ -8,8 +8,8 @@ namespace Drako.Protocol.Messages;
 /// </summary>
 public sealed record SnapshotMessage(uint Tick, uint LastProcessedInputSequence, IReadOnlyList<EntityState> Entities) : IMessage
 {
-    /// <summary>11 bytes de cabeçalho (tipo + tick + sequência + contagem) + 50 * 20 bytes = 1011 bytes, abaixo do MTU seguro.</summary>
-    public const int MaxEntities = 50;
+    /// <summary>11 bytes de cabeçalho (tipo + tick + sequência + contagem) + 40 * 25 bytes = 1011 bytes.</summary>
+    public const int MaxEntities = 40;
 
     public MessageType Type => MessageType.Snapshot;
 

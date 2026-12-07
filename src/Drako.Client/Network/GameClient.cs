@@ -46,9 +46,11 @@ public sealed class GameClient
 
     public int SnapshotsReceived { get; private set; }
     public string? LoginRejectionReason { get; private set; }
+    public InventoryUpdateMessage? LatestInventoryUpdate { get; private set; }
 
     /// <summary>Disparado para cada snapshot mais novo que o anterior, dentro de PollNetwork.</summary>
     public event Action<SnapshotMessage>? SnapshotReceived;
+    public event Action<CombatEventMessage>? CombatEventReceived;
 
     public bool IsConnected => _serverPeer != null;
 
@@ -101,6 +103,9 @@ public sealed class GameClient
         Send(new InputCommandMessage(_recentInputs.ToArray()));
         return sequence;
     }
+
+    public void SendSelectTarget(int targetEntityId) => Send(new SelectTargetMessage(targetEntityId));
+    public void SendPickupLoot(int lootEntityId) => Send(new PickupLootMessage(lootEntityId));
 
     /// <summary>Estado da própria entidade no último snapshot, se ela estiver nele.</summary>
     public EntityState? FindMyState()
@@ -186,6 +191,15 @@ public sealed class GameClient
                     LoginRejectionReason = LoginRejectedMessage.Read(reader).Reason;
                     MessageSerializer.EnsureFullyRead(reader);
                     Console.WriteLine($"[login] rejeitado: {LoginRejectionReason}");
+                    break;
+                case MessageType.CombatEvent:
+                    CombatEventMessage combatEvent = CombatEventMessage.Read(reader);
+                    MessageSerializer.EnsureFullyRead(reader);
+                    CombatEventReceived?.Invoke(combatEvent);
+                    break;
+                case MessageType.InventoryUpdate:
+                    LatestInventoryUpdate = InventoryUpdateMessage.Read(reader);
+                    MessageSerializer.EnsureFullyRead(reader);
                     break;
                 default:
                     Console.WriteLine($"[rede] mensagem inesperada do servidor: {type}");

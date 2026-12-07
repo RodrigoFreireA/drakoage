@@ -7,4 +7,7 @@ public sealed record CharacterRecord(
     float X,
     float Y,
     float Z,
-    float Yaw);
+    float Yaw,
+    IReadOnlyList<PersistedItemStack?>? Items = null);
+
+public readonly record struct PersistedItemStack(ushort ItemId, ushort Quantity);

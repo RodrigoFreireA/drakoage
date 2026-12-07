@@ -90,9 +90,11 @@ public sealed class GameServer
             z = Math.Clamp(float.IsFinite(z) ? z : center, 0f, WorldSettings.MapSizeMeters);
             float yaw = saved != null && float.IsFinite(saved.Yaw) ? saved.Yaw : 0f;
             Entity entity = _simulation.SpawnPlayer(peer.Id, result.AccountId, saved?.Name ?? result.AccountName, x, z, yaw);
+            if (saved?.Items != null) _simulation.RestoreInventory(entity, saved.Items);
             _entityByPeerId[peer.Id] = entity;
             _onlineAccounts[result.AccountName] = peer.Id;
             Send(peer, new WelcomeMessage(entity.Id, _simulation.CurrentTick));
+            Send(peer, _simulation.BuildInventoryUpdate(entity));
             string origin = saved != null ? "posição salva" : "personagem novo";
             Console.WriteLine($"[login] conta {result.AccountId} ({result.AccountName}) entrou como entidade {entity.Id} em ({x:F1}, {z:F1}), {origin}");
         }
@@ -122,7 +124,13 @@ public sealed class GameServer
         foreach (KeyValuePair<int, Entity> pair in _entityByPeerId)
         {
             SnapshotMessage snapshot = _simulation.BuildSnapshotFor(pair.Value);
-            Send(_peerById[pair.Key], snapshot);
+            NetPeer peer = _peerById[pair.Key];
+            Send(peer, snapshot);
+            HashSet<int> visibleIds = snapshot.Entities.Select(state => state.EntityId).ToHashSet();
+            foreach (CombatEventMessage combatEvent in _simulation.LastTickCombatEvents)
+            {
+                if (visibleIds.Contains(combatEvent.AttackerId) || visibleIds.Contains(combatEvent.TargetId)) Send(peer, combatEvent);
+            }
         }
     }
 
@@ -178,6 +186,20 @@ public sealed class GameServer
                     InputCommandMessage input = InputCommandMessage.Read(reader);
                     MessageSerializer.EnsureFullyRead(reader);
                     HandleInput(peer, input);
+                    break;
+                case MessageType.SelectTarget:
+                    SelectTargetMessage selection = SelectTargetMessage.Read(reader);
+                    MessageSerializer.EnsureFullyRead(reader);
+                    if (_entityByPeerId.TryGetValue(peer.Id, out Entity selectingEntity))
+                    {
+                        _simulation.SelectTarget(selectingEntity, selection.TargetEntityId);
+                    }
+                    break;
+                case MessageType.PickupLoot:
+                    PickupLootMessage pickup = PickupLootMessage.Read(reader);
+                    MessageSerializer.EnsureFullyRead(reader);
+                    if (_entityByPeerId.TryGetValue(peer.Id, out Entity pickingEntity) && _simulation.PickupLoot(pickingEntity, pickup.LootEntityId))
+                        Send(peer, _simulation.BuildInventoryUpdate(pickingEntity));
                     break;
                 default:
                     Console.WriteLine($"[rede] conexão {peer.Id} enviou mensagem inesperada {type}");

@@ -1,5 +1,6 @@
 using Drako.Core.Ecs;
 using Drako.Game;
+using Drako.Protocol;
 using Drako.Protocol.Messages;
 using Drako.Server.Game.Components;
 
@@ -29,7 +30,9 @@ public static class InterestArea
             ChunkCoord chunk = ChunkCoord.FromPosition(position.Value.X, position.Value.Z);
             if (chunk.IsNeighborOf(viewerChunk))
             {
-                visible.Add(new EntityState(entity.Id, position.Value.X, position.Value.Y, position.Value.Z, position.Yaw));
+                Health health = world.Has<Health>(entity) ? world.Get<Health>(entity) : default;
+                EntityKind kind = world.Has<Player>(entity) ? EntityKind.Player : world.Has<Loot>(entity) ? EntityKind.Loot : EntityKind.Monster;
+                visible.Add(new EntityState(entity.Id, position.Value.X, position.Value.Y, position.Value.Z, position.Yaw, kind, health.Current, health.Max));
             }
         }
 

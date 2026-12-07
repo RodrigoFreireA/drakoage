@@ -3,6 +3,7 @@ using Drako.Core.Ecs;
 using Drako.Core.Math;
 using Drako.Game;
 using Drako.Protocol.Messages;
+using Drako.Protocol;
 using Drako.Server.Game;
 using Drako.Server.Game.Components;
 
@@ -97,8 +98,8 @@ public class PredictionTests
     public void InterpolatorReturnsMidpointBetweenSnapshots()
     {
         var interpolator = new SnapshotInterpolator(TickSeconds);
-        var first = new SnapshotMessage(10, 0, new List<EntityState> { new(7, 100f, 0f, 200f, 0f) });
-        var second = new SnapshotMessage(11, 0, new List<EntityState> { new(7, 102f, 0f, 200f, 0f) });
+        var first = new SnapshotMessage(10, 0, new List<EntityState> { new(7, 100f, 0f, 200f, 0f, EntityKind.Player, 100, 100) });
+        var second = new SnapshotMessage(11, 0, new List<EntityState> { new(7, 102f, 0f, 200f, 0f, EntityKind.Player, 100, 100) });
 
         // Snapshots recebidos sem atraso de rede: tick 10 no instante 0,5 s e tick 11 no instante 0,55 s.
         interpolator.Add(first, localTimeSeconds: 0.5);
@@ -115,7 +116,7 @@ public class PredictionTests
     public void InterpolatorHoldsLastKnownStateWhenNoNewerSnapshot()
     {
         var interpolator = new SnapshotInterpolator(TickSeconds);
-        interpolator.Add(new SnapshotMessage(10, 0, new List<EntityState> { new(7, 100f, 0f, 200f, 0f) }), 0.5);
+        interpolator.Add(new SnapshotMessage(10, 0, new List<EntityState> { new(7, 100f, 0f, 200f, 0f, EntityKind.Player, 100, 100) }), 0.5);
 
         List<EntityState> states = interpolator.StatesAt(5.0); // muito depois, sem snapshots novos
 

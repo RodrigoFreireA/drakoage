@@ -19,7 +19,9 @@ public static class MovementRules
         return direction.Length() > 1f ? direction.Normalized() : direction;
     }
 
-    public static Vector3 VelocityFor(Vector3 direction) => direction * WorldSettings.PlayerSpeedMetersPerSecond;
+    public static Vector3 VelocityFor(Vector3 direction) => VelocityFor(direction, WorldSettings.PlayerSpeedMetersPerSecond);
+
+    public static Vector3 VelocityFor(Vector3 direction, float speedMetersPerSecond) => direction * speedMetersPerSecond;
 
     /// <summary>Aplica a velocidade por deltaSeconds, mantém dentro do mapa e cola no chão.</summary>
     public static Vector3 Move(Vector3 position, Vector3 velocity, float deltaSeconds, Terrain terrain)
